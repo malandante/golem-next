@@ -69,5 +69,39 @@ jobs:
         run: python3 tools/ci/test_gseq_long.py --sjasmplus /tmp/sjasmplus/sjasmplus --skoolkit /tmp/skoolkit
       - name: .GPARAM info, get, set, put and save, and it restores the machine
         run: python3 tools/ci/test_gparam_dot.py --sjasmplus /tmp/sjasmplus/sjasmplus --skoolkit /tmp/skoolkit
+      - name: MT-32 editor's parameter tables are generated from tools/host/mt32ed_params.py
+        run: |
+          python3 tools/host/mt32ed_params.py /tmp/params.s
+          diff -u src/apps/mt32ed/params.s /tmp/params.s
+      - name: MT-32 editor's engine (read, write, timbre link, .SYX and .MID) against a model of the Golem
+        run: python3 tools/ci/test_mt32ed.py --sjasmplus /tmp/sjasmplus/sjasmplus --skoolkit /tmp/skoolkit
+      - name: MT32ED.NEX builds; its screens and keys in the simulator (with a model Golem, offline, no answer)
+        run: python3 tools/ci/test_mt32ed_ui.py --sjasmplus /tmp/sjasmplus/sjasmplus --skoolkit /tmp/skoolkit
       - name: GSEQ library banks assemble and fit in 8 KB
         run: python3 tools/ci/check_gseq_banks.py --sjasmplus /tmp/sjasmplus/sjasmplus
+      - name: Golem detection library (golemdet.s) against models of the driver and the Golem
+        run: python3 tools/ci/test_golemdet.py --sjasmplus /tmp/sjasmplus/sjasmplus --skoolkit /tmp/skoolkit
+      - name: ZX Basic binding of the Golem detection (golemdet.bas), and the example golemchk.bas builds
+        run: python3 tools/ci/test_golemdet_bas.py --zxbc /tmp/zxbasic/zxbc.py --skoolkit /tmp/skoolkit
+      - name: GSEQ library plays phase 1 and the interactive records (GSEQ 1.1)
+        run: python3 tools/ci/test_gseq_lib.py --sjasmplus /tmp/sjasmplus/sjasmplus --skoolkit /tmp/skoolkit
+      - name: ZX Basic binding of the interactive calls, with the library bank
+        run: |
+          test -d /tmp/zxbasic || git clone --depth 1 --branch v1.18.7 https://github.com/boriel-basic/zxbasic.git /tmp/zxbasic
+          python3 tools/ci/test_gseq_binding.py --sjasmplus /tmp/sjasmplus/sjasmplus --zxbc /tmp/zxbasic/zxbc.py --skoolkit /tmp/skoolkit
+
+  c-binding:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the z88dk tools the test needs (zcc, sccz80, z80asm)
+        run: |
+          sudo apt-get update && sudo apt-get install -y libgmp-dev libxml2-dev
+          git clone --depth 1 --branch v2.5 --recursive --shallow-submodules https://github.com/z88dk/z88dk.git /tmp/z88dk
+          cd /tmp/z88dk
+          make -j4 bin/zcc bin/z88dk-zcc-multi bin/z88dk-z80asm bin/z88dk-sccz80 bin/z88dk-appmake \
+            bin/z88dk-ucpp bin/z88dk-copt bin/z88dk-zpragma bin/z88dk-z80nm
+      - name: C binding of the Golem detection (src/lib/z88dk) with sccz80
+        run: |
+          git clone --depth 1 https://github.com/skoolkid/skoolkit.git /tmp/skoolkit
+          python3 tools/ci/test_golemdet_c.py --z88dk /tmp/z88dk --skoolkit /tmp/skoolkit

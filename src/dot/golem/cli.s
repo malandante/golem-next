@@ -538,7 +538,7 @@ parse_note_args:
         jr nc,.bad
         jr .good
 .default_channel:
-        xor a
+        ld a,$ff                ; none given: note_default_channel decides
         ld (note_channel),a
 .good:
         ld a,CMD_NOTE

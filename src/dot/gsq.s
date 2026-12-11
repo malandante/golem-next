@@ -114,6 +114,10 @@ start:
         jp c,library_failed
         ld hl,msg_playing
         call print_z
+        ld a,(gs_header+8)          ; GSEQ 1.1 with hooks: the interactive keys
+        and 2
+        ld hl,msg_interactive
+        call nz,print_z
 
 ; Main loop: pump, read the keys, until the sequence ends or is stopped and
 ; everything has left.
@@ -163,6 +167,92 @@ stopping_with_message:
         jp nz,.drain
         jp finish
 
+; GSEQ 1.1 files (docs/m6-interactive.md), on the key press edge: 1 and 2 arm
+; jump hooks 1 and 2, 3 arms layer hook 3, T crossfades channels 2-3 and 4-5
+; in 2 s, D brings channel 10 in or silences it now. The demonstration song
+; INTERACT.MID is written for these keys.
+interactive_keys:
+        ld bc,$f7fe
+        in a,(c)
+        cpl
+        and $07                     ; 1, 2, 3
+        ld e,a
+        ld bc,$fbfe
+        in a,(c)
+        cpl
+        and $10                     ; T
+        rrca
+        or e
+        ld e,a
+        ld bc,$fdfe
+        in a,(c)
+        cpl
+        and $04                     ; D
+        rlca
+        rlca
+        or e
+        ld e,a                      ; E = keys down now
+        ld hl,keys_down
+        ld a,(hl)
+        ld (hl),e
+        cpl
+        and e                       ; pressed since the last look
+        ret z
+        ld (keys_new),a
+        bit 0,a
+        jr z,.key2
+        ld a,1
+        ld b,GS_HOOK_JUMP
+        call gs_arm
+.key2:
+        ld a,(keys_new)
+        bit 1,a
+        jr z,.key3
+        ld a,2
+        ld b,GS_HOOK_JUMP
+        call gs_arm
+.key3:
+        ld a,(keys_new)
+        bit 2,a
+        jr z,.key_t
+        ld a,3
+        ld b,GS_HOOK_LAYER
+        call gs_arm
+.key_t:
+        ld a,(keys_new)
+        bit 3,a
+        jr z,.key_d
+        ld a,(tension)
+        xor 1
+        ld (tension),a
+        ld hl,$0018                 ; channels 4-5 up (or down)
+        ld de,2000
+        ld b,0
+        or a
+        ld a,127
+        jr nz,.tension_up
+        xor a
+.tension_up:
+        push af
+        call gs_fade
+        pop af
+        cpl                         ; channels 2-3 the other way: 127 <-> 0
+        and $7f
+        ld hl,$0006
+        ld de,2000
+        ld b,0
+        call gs_fade
+.key_d:
+        ld a,(keys_new)
+        bit 4,a
+        ret z
+        ld a,(drums)
+        xor 1
+        ld (drums),a
+        ld b,a
+        ld a,9                      ; channel 10
+        jp gs_layer
+
 ; P toggles pause on the key press edge; SPACE stops.
 read_keys:
         ld bc,$7ffe
@@ -174,6 +264,7 @@ read_keys:
         ld (end_message),hl
         ret
 .no_space:
+        call interactive_keys
         ld bc,$dffe
         in a,(c)
         cpl
@@ -651,6 +742,7 @@ print_z:
 
 msg_loading:       db 13,"GSQ: loading",0
 msg_playing:       db 13,"GSQ: playing (P pause, SPACE stop)",13,0
+msg_interactive:   db "1/2 jump hooks, 3 layer hook,",13,"T tension, D drums",13,0
 msg_done:          db "GSQ: finished",13,0
 msg_cancelled:     db "GSQ: stopped",13,0
 err_usage:         db "Usage: .GSQ <file",'>'+$80
@@ -674,6 +766,10 @@ drain_count:    dw 20000
 file_open:      db 0
 file_handle:    db 0
 p_down:         db 0
+keys_down:      db 0
+keys_new:       db 0
+tension:        db 0
+drums:          db 0
 line_ms:        dw 4194
 frame_lines:    dw 312
 raster_prev:    dw 0

@@ -1,36 +1,39 @@
-# Sesión física del 13 de octubre de 2026: `.golem output` (#64, PR #89)
+# Hardware session of 13 October 2026: `.golem output` (#64, PR #89)
 
-## Configuración
+*Versión en español: [es/README.md](es/README.md).*
 
-| Dato | Valor |
+## Set-up
+
+| Item | Value |
 | --- | --- |
-| golem-next | rama `feat/joystick-output` en `62fb871`: `GOLEM.DRV` de 598 bytes (ABI 0.3), `.GOLEM` de 7878 bytes |
-| Vídeo | 50 Hz, HDMI |
-| Golem | Raspberry Pi con el cable de 40 pines de siempre, motor MT-32 |
-| Analizador | Innomaker LA1010; CH0 en la patilla 7 del joystick, GND en la patilla 8; 1 MHz; UART 31250 8N1, umbral 1,65 V |
+| golem-next | branch `feat/joystick-output` at `62fb871`: `GOLEM.DRV` of 598 bytes (ABI 0.3), `.GOLEM` of 7878 bytes |
+| Video | 50 Hz, HDMI |
+| Golem | Raspberry Pi with the usual 40-pin cable, MT-32 engine |
+| Analyser | Innomaker LA1010; CH0 on pin 7 of the joystick port, GND on pin 8; 1 MHz; UART 31250 8N1, threshold 1.65 V |
 
-Antes, en CSpect con el mismo driver: `MTSTATE` (`F3 01 F9`), `MTAPIERR` (`F6 F9`),
-`MTSTRESS` (20 × `F8` + `F9`), `MTNOID` (`F5 F9`) y `MTCOLLIDE` (sólo `F4`): PASS.
+Before, in CSpect with the same driver: `MTSTATE` (`F3 01 F9`), `MTAPIERR`
+(`F6 F9`), `MTSTRESS` (20 × `F8` + `F9`), `MTNOID` (`F5 F9`) and `MTCOLLIDE`
+(`F4` only): PASS.
 
-## Resultados
+## Results
 
-| Paso | Orden | Resultado |
+| Step | Command | Result |
 | --- | --- | --- |
-| 1 | `.golem output` | «Golem (Accelerator header)», el valor al instalar. |
-| 2 | `.golem output left`, `.golem note 60 100 1 1` | `joy-left.csv`: 150 bytes exactos (`90 3C 64`, `80 3C 00` y la limpieza de 16 canales), sin errores de trama, 320–321 µs entre bytes. |
-| 3 | `.golem output right`, la misma nota | `joy-right.csv`: los mismos 150 bytes por la patilla 7 del joystick derecho. |
-| 4 | `.golem status` | Muestra la salida elegida y «no answer (off or external synth)», lo esperado con el MIDI fuera de la Pi. |
-| 5 | `.golem output golem`, `.golem note 60 100 2 2` | Suena en el Golem; por la patilla 7 no sale nada. Los `.mid` también suenan. |
+| 1 | `.golem output` | “Golem (Accelerator header)”, the value on installing. |
+| 2 | `.golem output left`, `.golem note 60 100 1 1` | `joy-left.csv`: exactly 150 bytes (`90 3C 64`, `80 3C 00` and the 16-channel clean-up), no framing errors, 320–321 µs between bytes. |
+| 3 | `.golem output right`, the same note | `joy-right.csv`: the same 150 bytes through pin 7 of the right joystick port. |
+| 4 | `.golem status` | Shows the output chosen and “no answer (off or external synth)”, as expected with the MIDI going elsewhere than the Pi. |
+| 5 | `.golem output golem`, `.golem note 60 100 2 2` | It sounds on the Golem; nothing comes out of pin 7. `.mid` files play too. |
 
-- En el paso 5 se probó primero `.golem note 60 100 2`, en el canal 1, y no sonó: el
-  MT-32 no recibe por el canal 1 (sus partes van del 2 al 10). No es un fallo; la
-  guía lo dice ahora junto a `note`.
-- En el paso 4, `status` mostró «left joystick port». No consta si se ejecutó tras
-  volver a `left`; el simulador comprueba que `QUERY` devuelve `$B1` (derecho) tras
-  `SET_OUTPUT 2`.
+- In step 5, `.golem note 60 100 2` was tried first, on channel 1, and did not
+  sound: the MT-32 does not receive on channel 1 (its parts are 2 to 10). It
+  is not a fault; the guide now says so next to `note`.
+- In step 4, `status` showed “left joystick port”. It is not recorded whether
+  it was run after going back to `left`; the simulator checks that `QUERY`
+  returns `$B1` (right) after `SET_OUTPUT 2`.
 
-## Observación abierta
+## Open observation
 
-De Note On a Note Off van 1009,5 ms en las dos capturas (el 8 de octubre, a 50 Hz
-y con `REG 11,161` en lugar del driver: 999,6 ms). Está dentro del margen de
-±50 ms de `note`. Queda por ver de dónde salen esos 10 ms de más.
+From Note On to Note Off there are 1009.5 ms in both captures (on 8 October,
+at 50 Hz and with `REG 11,161` instead of the driver: 999.6 ms). It is within
+`note`'s ±50 ms margin. Where those extra 10 ms come from is still to be seen.

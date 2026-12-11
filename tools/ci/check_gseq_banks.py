@@ -15,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 SLOTS = (0x4000, 0x6000, 0x8000, 0xA000, 0xC000, 0xE000)
-ENTRIES = 9
+ENTRIES = [*range(9), *range(11, 17)]   # 9 and 10 hold the signature
 
 
 def main() -> int:
@@ -45,9 +45,10 @@ def main() -> int:
                 problems.append(f"size {len(data)}")
             if data[27:32] != b"GSEQ\x01":
                 problems.append("no signature at offset 27")
-            for entry in range(ENTRIES):
-                op = data[entry * 3]
-                target = data[entry * 3 + 1] | data[entry * 3 + 2] << 8
+            for entry in ENTRIES:
+                at = entry * 3
+                op = data[at]
+                target = data[at + 1] | data[at + 2] << 8
                 if op != 0xC3 or not slot <= target < slot + len(data):
                     problems.append(f"entry {entry} is not a JP inside the bank")
             status = "FAIL " + ", ".join(problems) if problems else "ok"

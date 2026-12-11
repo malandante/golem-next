@@ -15,8 +15,9 @@
 ; only music reaches the client.
 ;
 ; Calling rules (all routines):
-; - Carry set on error, with A = the driver error (MT32_ERR_*). IX and IY are
-;   never used. AF, BC, DE and HL are not preserved.
+; - Carry set on error, with A = the driver error (MT32_ERR_*). IX is kept
+;   (the driver call gets the buffer in it too), IY never used. AF, BC, DE
+;   and HL are not preserved.
 ; - MMU0/MMU1 must hold the ROM (GOLEM.DRV requirement), and the 16-byte buffer
 ;   given to mi_init must be visible between $4000 and $FFFF.
 ;
@@ -63,10 +64,14 @@ mi_at_read:
         ld hl,(mi_rx_buffer)
         ld (mi_rx_next),hl
         ld de,MT32_MAX_READ
+        push ix                 ; the buffer in IX too: NextZXOS hands IX to
+        push hl                 ; the driver from a program or a NEX, HL
+        pop ix                  ; from a dot command (docs/driver-api.md)
         ld c,MT32_DRIVER_ID
         ld b,MT32_FN_READ
         rst $08
         db NEXTZXOS_M_DRVAPI
+        pop ix
         ret c                   ; A = driver error
         ld a,c                  ; bytes received (0-16)
         or a

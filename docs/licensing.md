@@ -1,44 +1,45 @@
-# Licencias de golem-next y Golem
+# golem-next and Golem licensing
 
-Decisión del 6 de octubre de 2026.
+*Versión en español: [es/licensing.md](es/licensing.md).*
 
-## Qué licencia tiene cada pieza
+Decision of 6 October 2026.
 
-| Pieza | Licencia | Motivo |
+## Which licence each piece has
+
+| Piece | Licence | Why |
 | --- | --- | --- |
-| Este repositorio (`malandante/mt32-next`): driver `GOLEM.DRV`, comandos `.MT32`/`.GOLEM`, futura biblioteca M6, especificaciones (API del driver, protocolo Golem, formato de música), herramientas de PC y pruebas | MIT (`LICENSE`) | El objetivo es que sea el estándar de música MT-32 del Next. El driver y la biblioteca M6 acaban dentro de los juegos de otros; con MIT cualquiera puede usarlos también en juegos cerrados o comerciales, sólo conservando el aviso de autoría. |
-| Fork de mt32-pi (`malandante/mt32-pi`, firmware de Golem) | GPL-3.0 | Lo hereda de mt32-pi. Al distribuir el firmware (por ejemplo, en el Golem Sound Module) hay que ofrecer el código fuente correspondiente. |
-| Código derivado de ScummVM u otro proyecto GPL, si alguna vez hiciera falta | GPL, en una herramienta aparte | Sólo para herramientas de PC (extractores de música de juegos originales) que no se enlazan en ningún juego. Nunca dentro del driver ni de la biblioteca M6. |
-| Juegos que usan golem-next | La que decida su autor | Son código propio. Usar el driver o la biblioteca MIT no impone nada. |
+| This repository: the `GOLEM.DRV` driver, the `.MT32`/`.GOLEM` commands, the M6 library, the specifications (driver API, Golem protocol, music format), PC tools and tests | MIT (`LICENSE`) | The aim is for it to be the Next's MT-32 music standard. The driver and the M6 library end up inside other people's games; with MIT anyone can use them in closed or commercial games too, keeping only the copyright notice. |
+| The mt32-pi fork (`malandante/mt32-pi`, the Golem firmware) | GPL-3.0 | Inherited from mt32-pi. When the firmware is distributed (in the Golem Sound Module, for example) the corresponding source code must be offered. |
+| Code derived from ScummVM or another GPL project, should it ever be needed | GPL, in a separate tool | Only for PC tools (extractors of music from original games) that are not linked into any game. Never inside the driver or the M6 library. |
+| Games that use golem-next | Whatever their author decides | They are their own code. Using the MIT driver or library imposes nothing. |
 
-Titular de los derechos: Javier Aguilar Saavedra (seudónimo malandante), que
-publica bajo la marca Golem Retro. La marca no está registrada y no es una
-entidad jurídica, así que el aviso de copyright va a nombre de la persona; si
-algún día se crea una empresa, los derechos pueden cederse a ella.
+Rights holder: Javier Aguilar Saavedra (pseudonym malandante), who publishes
+under the Golem Retro brand. The brand is not registered and is not a legal
+entity, so the copyright notice is in the person's name; if a company is ever
+created, the rights can be assigned to it.
 
-La GPL no es la opción «menos restrictiva» entre las libres: obliga a publicar
-bajo GPL todo programa distribuido que incluya el código. Para una biblioteca
-que se enlaza dentro de cada juego eso habría echado atrás a quien quiera
-vender un juego cerrado, y habría jugado contra la adopción como estándar. La
-LGPL tampoco encaja: con binarios enlazados estáticamente (`.nex`, código Z80)
-obliga a permitir reenlazar el juego, algo impracticable aquí.
+The GPL is not the “least restrictive” of the free licences: it requires any
+distributed program that includes the code to be published under the GPL. For
+a library linked inside every game, that would have put off anyone who wants
+to sell a closed game, and would have worked against adoption as a standard.
+The LGPL does not fit either: with statically linked binaries (`.nex`, Z80
+code) it requires allowing the game to be relinked, which is impractical here.
 
-## Regla para iMUSE y otros sistemas de terceros
+## The rule for iMUSE and other third-party systems
 
-La biblioteca M6 y el driver no pueden contener código traducido de proyectos
-GPL. El comportamiento de iMUSE se reimplementa desde fuentes que no imponen
-licencia: la patente US 5,315,057 (caducada), documentación pública y la
-observación del comportamiento de implementaciones existentes. Si se estudia
-el código de ScummVM, las notas de diseño describen comportamiento, no copian
-estructura ni código, y se citan las fuentes.
+The M6 library and the driver may not contain code translated from GPL
+projects. iMUSE's behaviour is reimplemented from sources that impose no
+licence: the patent US 5,315,057 (expired), public documentation and
+observing how existing implementations behave. If ScummVM's code is studied,
+the design notes describe behaviour, do not copy structure or code, and cite
+their sources.
 
-## Lo que no entra en el repositorio
+## What does not go in the repository
 
-ROMs de Roland, SoundFonts sin licencia redistribuible, música o datos de
-juegos comerciales (Monkey Island, KQ5) ni extractos de
-ellos. El usuario aporta sus propios originales; las herramientas los
-convierten en su máquina.
+Roland ROMs, SoundFonts without a licence to redistribute, music or data from
+commercial games (Monkey Island, KQ5), or excerpts of them. Users bring their
+own originals; the tools convert them on their own machine.
 
-Esto recoge criterios generales, no asesoramiento legal. Para el producto
-comercial (firmware GPL distribuido en hardware, marca Golem y logotipos de
-terceros) conviene una revisión profesional antes de vender.
+This sets out general criteria, not legal advice. For the commercial product
+(GPL firmware distributed in hardware, the Golem brand and third-party logos)
+a professional review is advisable before selling.

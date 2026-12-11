@@ -1,358 +1,359 @@
-# M6 fase 1: formato GSEQ y biblioteca de reproducción
+# M6 phase 1: the GSEQ format and playback library
 
-Propuesta del 6 de octubre de 2026 para la release 1.0 (#62, #15). Estado:
-**aprobada el 6 de octubre de 2026** como base de la implementación; las
-preguntas abiertas del final siguen sin decidir y los detalles pueden ajustarse
-al implementar (cualquier cambio se anota aquí con fecha).
+*Versión en español: [es/m6-gseq.md](es/m6-gseq.md).*
 
-**Nombre:** GSEQ significa *Golem Sequence*, y los ficheros llevan la extensión
-`.GSQ`. Decidido el 6 de octubre de 2026: el formato es el estándar de música
-de Golem Retro para el Next. El formato y la biblioteca son MIT y valen para
-cualquier sintetizador MIDI conectado por el cable, no sólo para el Golem Sound
-Module.
+Proposal of 6 October 2026 for release 1.0 (#62, #15). Status: **approved on
+6 October 2026** as the basis of the implementation; the open questions at the
+end are still undecided, and details may be adjusted while implementing (any
+change is noted here with its date).
 
-Fase 1 de M6: reproducir una secuencia, bucles, pausar y reanudar, parar con
-limpieza y enviar eventos directos (efectos), con trabajo acotado por llamada
-y sin esperas. Las fases 2 y 3 (música interactiva al estilo
-iMUSE) reutilizarán este formato: sus registros están reservados
-desde ahora para que los ficheros de la fase 1 sigan valiendo.
+**Name:** GSEQ stands for *Golem Sequence*, and the files have the extension
+`.GSQ`. Decided on 6 October 2026: the format is Golem Retro's music standard
+for the Next. The format and the library are MIT and work with any MIDI
+synthesiser connected by the cable, not only with the Golem Sound Module.
 
-Parte de un reproductor anterior para un juego (plazos en cuadros de 20 ms,
-un solo banco) y corrige sus límites: plazos en milisegundos, más de un banco,
-bucles y espacio para crecer.
+M6 phase 1: play a sequence, loops, pause and resume, stop with a clean-up and
+send direct events (sound effects), with bounded work per call and no waiting.
+Phases 2 and 3 (interactive music in the style of iMUSE) reuse this format:
+their records are reserved from now on so that phase 1 files stay valid.
 
-## Decisiones de partida
+It starts from an earlier player written for a game (times in 20 ms frames, a
+single bank) and fixes its limits: times in milliseconds, more than one bank,
+loops and room to grow.
 
-- **Todo lo fijo se resuelve en el PC.** El conversor mezcla las pistas, pasa
-  ticks a milisegundos con el mapa de tempo, valida los SysEx y escribe cada
-  mensaje con su estado explícito. La Next sólo compara plazos y copia bytes.
-- **La biblioteca no adquiere el driver.** El cliente hace `ACQUIRE` y
-  `RELEASE` de `GOLEM.DRV`; así puede mantenerlo adquirido toda la partida y
-  compartirlo con otros usos, como los efectos de sonido.
-- **El reloj lo da el cliente** (apartado «Reloj»). La biblioteca no instala
-  interrupciones ni lee el raster.
-- **Una escritura al driver como máximo por llamada**, de 16 bytes como
-  mucho. Ninguna llamada espera.
-- **Licencia MIT**, sin código derivado de proyectos GPL.
+## Starting decisions
 
-## Formato GSEQ (extensión `.GSQ`)
+- **Everything fixed is worked out on the PC.** The converter merges the
+  tracks, turns ticks into milliseconds with the tempo map, validates the
+  SysEx and writes each message with its status byte explicit. The Next only
+  compares times and copies bytes.
+- **The library does not acquire the driver.** The client does `ACQUIRE` and
+  `RELEASE` of `GOLEM.DRV`; so it can keep it acquired for the whole game and
+  share it with other uses, such as sound effects.
+- **The client supplies the clock** (section “Clock”). The library installs
+  no interrupts and does not read the raster.
+- **At most one write to the driver per call,** of up to 16 bytes. No call
+  waits.
+- **MIT licence,** with no code derived from GPL projects.
 
-Todos los enteros de varios bytes van en little-endian, salvo los VLQ.
+## The GSEQ format (extension `.GSQ`)
 
-### Cabecera (32 bytes)
+All multi-byte integers are little-endian, except the VLQs.
 
-| Offset | Tamaño | Campo |
+### Header (32 bytes)
+
+| Offset | Size | Field |
 | --- | --- | --- |
-| 0 | 4 | Firma `GSEQ` |
-| 4 | 1 | Versión mayor: 1. Una biblioteca rechaza mayores que no conoce |
-| 5 | 1 | Versión menor: 0. Las menores sólo añaden cosas ignorables |
-| 6 | 2 | Tamaño de la cabecera en bytes (32). Los datos empiezan ahí |
-| 8 | 2 | Marcas: bit 0 = la secuencia tiene bucle; el resto, 0 |
-| 10 | 2 | Máscara de canales usados (bit n = canal MIDI n+1). Dice al juego qué canales quedan libres para efectos |
-| 12 | 3 | Longitud de los datos en bytes (hasta 16 MB) |
-| 15 | 1 | Perfil de destino: 0 cualquiera, 1 MT-32 / CM-32L, 2 General MIDI. Informativo: la biblioteca no cambia por él; sirve para que el juego elija la versión de la música según el motor activo (añadido el 2026-10-06, `--target`) |
-| 16 | 4 | Duración en ms (instante del registro de fin) |
-| 20 | 3 | Offset del bucle dentro de los datos: el registro siguiente al de inicio de bucle (orden `$02`); 0 si no hay |
-| 23 | 1 | Reservado, 0 |
-| 24 | 4 | Instante del inicio del bucle en ms (el del registro `$02`); el delta del registro en el offset del bucle cuenta desde aquí |
-| 28 | 2 | Suma de comprobación: suma de 16 bits de todos los bytes de datos |
-| 30 | 2 | Reservado, 0 |
+| 0 | 4 | Signature `GSEQ` |
+| 4 | 1 | Major version: 1. A library refuses major versions it does not know |
+| 5 | 1 | Minor version: 0. Minor versions only add things that can be ignored |
+| 6 | 2 | Header size in bytes (32). The data starts there |
+| 8 | 2 | Flags: bit 0 = the sequence loops; the rest 0 |
+| 10 | 2 | Mask of the channels used (bit n = MIDI channel n+1). Tells the game which channels are free for sound effects |
+| 12 | 3 | Data length in bytes (up to 16 MB) |
+| 15 | 1 | Target profile: 0 any, 1 MT-32 / CM-32L, 2 General MIDI. For information: the library does not change because of it; it lets the game choose the version of the music for the active engine (added on 2026-10-06, `--target`) |
+| 16 | 4 | Length in ms (the time of the end record) |
+| 20 | 3 | Loop offset within the data: the record after the loop start (order `$02`); 0 if none |
+| 23 | 1 | Reserved, 0 |
+| 24 | 4 | Time of the loop start in ms (that of the `$02` record); the delta of the record at the loop offset counts from here |
+| 28 | 2 | Checksum: 16-bit sum of all the data bytes |
+| 30 | 2 | Reserved, 0 |
 
-### Registros
+### Records
 
-Cada registro es un **delta** y un **tipo**, seguidos de su contenido:
+Each record is a **delta** and a **type**, followed by its contents:
 
-- **Delta:** milisegundos desde el registro anterior, en VLQ (1 a 4 bytes, como
-  en SMF; máximo 2^28−1 ms). El primero cuenta desde el inicio.
-- **Tipo `$80`–`$EF`: mensaje de canal** con su estado explícito, seguido de 1
-  byte de datos (`$Cx`, `$Dx`) o 2 (los demás). Datos de 7 bits. No hay running
-  status en el fichero.
-- **Tipo `$F0`: SysEx.** Longitud en VLQ y luego los bytes que van detrás de
-  `$F0`, el último siempre `$F7`. Todos los intermedios son de 7 bits. Hasta
-  65535 bytes. El conversor ya lo ha validado; la biblioteca vuelve a comprobar
-  longitud y límites antes de enviar el primer byte.
-- **Tipo `$FF`: control.** Un byte de orden, la longitud de los parámetros en
-  VLQ y los parámetros. Una orden desconocida se salta entera gracias a la
-  longitud, así que las versiones menores pueden añadir órdenes.
-- Cualquier otro tipo (`$00`–`$7F`, `$F1`–`$FE`) es un error de formato.
+- **Delta:** milliseconds since the previous record, as a VLQ (1 to 4 bytes,
+  as in SMF; at most 2^28−1 ms). The first counts from the start.
+- **Type `$80`–`$EF`: channel message** with its status byte explicit,
+  followed by 1 data byte (`$Cx`, `$Dx`) or 2 (the rest). 7-bit data. No
+  running status in the file.
+- **Type `$F0`: SysEx.** A VLQ length and then the bytes that follow `$F0`,
+  the last one always `$F7`. All the bytes in between are 7-bit. Up to 65535
+  bytes. The converter has already validated it; the library checks the
+  length and limits again before sending the first byte.
+- **Type `$FF`: control.** An order byte, the length of the parameters as a
+  VLQ, and the parameters. An unknown order is skipped whole thanks to the
+  length, so minor versions can add orders.
+- Any other type (`$00`–`$7F`, `$F1`–`$FE`) is a format error.
 
-### Órdenes de control
+### Control orders
 
-| Orden | Fase | Significado |
+| Order | Phase | Meaning |
 | --- | --- | --- |
-| `$00` | 1 | **Fin.** Sin parámetros. Si la cabecera marca bucle, la reproducción sigue en el offset del bucle y el reloj de la secuencia vuelve al instante de inicio del bucle; si no, la secuencia termina |
-| `$01` | 1 | **Aviso** para el juego: un byte con un número. La biblioteca lo deja en una variable que el cliente puede leer (ver API); no hace nada más |
-| `$02` | 1 | **Inicio de bucle.** Sin parámetros. Marca el punto al que se vuelve; al reproducirlo no hace nada. Lo escribe el conversor cuando hay bucle (añadido el 2026-10-06 al implementar el conversor) |
-| `$10`–`$1F` | 2 | Reservado: marcas y disparadores de iMUSE |
-| `$20`–`$2F` | 2 | Reservado: hooks (salto, transposición, partes, volumen, programa) con sus Note Off precalculados |
-| `$30`–`$3F` | 2–3 | Reservado: asignación y estado de partes |
-| `$40`–`$4F` | 3 | Reservado: velocidad, fundidos, instantáneas para scan |
-| `$70`–`$7F` | — | Libres para el cliente; la biblioteca los ignora |
+| `$00` | 1 | **End.** No parameters. If the header marks a loop, playback goes on at the loop offset and the sequence clock goes back to the loop start time; otherwise the sequence ends |
+| `$01` | 1 | **Notice** for the game: one byte with a number. The library leaves it in a variable the client can read (see the API); it does nothing else |
+| `$02` | 1 | **Loop start.** No parameters. Marks the point to go back to; playing it does nothing. The converter writes it when there is a loop (added on 2026-10-06 while writing the converter) |
+| `$03` | 2 | **Label** (GSEQ 1.1): the target of jumps; one byte with its index |
+| `$04` | 2 | **Label table** (GSEQ 1.1), the first record: the count and, per label, its position (3) and time (4) |
+| `$10`–`$1F` | 2 | Reserved: iMUSE marks and triggers (`$10` mark: `docs/m6-interactive.md`) |
+| `$20`–`$2F` | 2 | Hooks (`$20` jump, `$22` layer, `$23` part volume; the rest reserved): `docs/m6-interactive.md` |
+| `$30`–`$3F` | 2–3 | Reserved: assignment and state of parts |
+| `$40`–`$4F` | 3 | Reserved: speed, fades, snapshots for scanning |
+| `$70`–`$7F` | — | Free for the client; the library ignores them |
 
-La fase 1 trata como «saltar sin hacer nada» todo lo que no sea `$00` y `$01` (incluido `$02`).
+Phase 1 treats everything other than `$00` and `$01` (including `$02`) as
+“skip and do nothing”.
 
-### Reglas que garantiza el conversor
+### What the converter guarantees
 
-- Los registros están en orden de tiempo y los empates conservan el orden de
-  la fuente (pista menor primero, como `.MT32 play`).
-- Termina siempre con un registro de fin.
-- En un bucle, al llegar al fin no queda ninguna nota sonando, salvo que se
-  pida expresamente; si quedan, el conversor avisa.
-- Los SysEx van completos y validados.
-- Opcional: **pausa tras SysEx** (`--sysex-gap N` ms, desde que acaba de salir
-  por el cable a 3125 bytes/s). Un MT-32 real la necesita (ScummVM usa 20–70
-  ms); con mt32-pi suele sobrar. Si el siguiente evento cae antes, el
-  conversor lo retrasa y avisa: es un cambio de tiempo real y debe ser visible.
-- Avisa si en algún tramo la música pide más de 3125 bytes/s, porque en la Next
-  llegaría tarde.
+- Records are in time order, and ties keep the order of the source (lower
+  track first, as `.MT32 play`).
+- It always ends with an end record.
+- In a loop, no note is left sounding when the end is reached, unless asked
+  for explicitly; if any are, the converter warns.
+- SysEx messages are whole and validated.
+- Optional: a **gap after SysEx** (`--sysex-gap N` ms, from when it has left
+  the cable at 3125 bytes/s). A real MT-32 needs it (ScummVM uses 20–70 ms);
+  with mt32-pi it is usually not needed. If the next event falls earlier, the
+  converter delays it and warns: it is a change in real time and must be
+  visible.
+- It warns if at some point the music asks for more than 3125 bytes/s,
+  because on the Next it would arrive late.
 
-## Conversor (`tools/host/gseq.py`)
+## Converter (`tools/host/gseq.py`)
 
-- Implementado en `tools/host/gseq.py` (2026-10-06), con pruebas en
-  `tests/host/test_gseq.py` y un decodificador que comprueba el fichero como lo
-  hará la biblioteca. Uso: `python tools/host/gseq.py musica.mid -o MUSICA.GSQ
-  [--loop | --loop-start-ms N] [--sysex-gap N] [--report informe.json]`.
-- Un SysEx partido en paquetes F0 + F7 dentro de una pista se une en uno solo
-  y se envía en el instante del primer paquete, con aviso. Los escapes F7 sueltos
-  no se admiten en v1.
-- Entrada en fase 1: SMF 0/1 con PPQN. Los ticks se convierten a ms absolutos
-  con el mapa de tempo y aritmética exacta (fracciones), se redondean al ms
-  más próximo y se escriben como deltas, así que el error no se acumula.
-- Bucles: por opciones (`--loop-start-ms`, o «desde el principio») o por
-  eventos marker del SMF con el texto `loopStart` y `loopEnd`.
-- Salida: el `.GSQ` y un informe (bytes, duración, canales, avisos de caudal y
-  de notas colgadas en el bucle).
-- También acepta una lista de mensajes con su tiempo (JSON), que es lo que
-  producen los extractores de música de juegos. Así el empaquetador es
-  común y cada extractor sólo tiene que entender su formato de origen.
-- Pruebas en `tests/host/` con fixtures sintéticos, igual que las demás
-  herramientas.
+- Implemented in `tools/host/gseq.py` (2026-10-06), with tests in
+  `tests/host/test_gseq.py` and a decoder that checks the file as the library
+  will. Usage: `python tools/host/gseq.py music.mid -o MUSIC.GSQ
+  [--loop | --loop-start-ms N] [--sysex-gap N] [--report report.json]`.
+- A SysEx split into F0 + F7 packets within a track is joined into one and
+  sent at the time of the first packet, with a warning. Lone F7 escapes are
+  not accepted in v1.
+- Phase 1 input: SMF 0/1 with PPQN. Ticks are turned into absolute ms with
+  the tempo map and exact arithmetic (fractions), rounded to the nearest ms
+  and written as deltas, so the error does not accumulate.
+- Loops: by options (`--loop-start-ms`, or “from the start”) or by SMF marker
+  events with the text `loopStart` and `loopEnd`.
+- Output: the `.GSQ` and a report (bytes, length, channels, warnings about
+  data rate and notes left hanging in the loop).
+- It also takes a list of messages with their times (JSON), which is what
+  game music extractors produce. So the packer is shared, and each extractor
+  only has to understand its source format.
+- Tests in `tests/host/` with synthetic fixtures, like the other tools.
 
-## Biblioteca en la Next (`src/lib/gseq.s`)
+## The library on the Next (`src/lib/gseq.s`)
 
-### Memoria
+### Memory
 
-- **Secuencia:** en bancos de 8 KB cuyo número de banco da el cliente en una
-  tabla. La biblioteca lee por una ranura MMU que elige el cliente (`$50`–`$57`)
-  y la restaura antes de devolver el control en cada llamada.
-- **Estado:** unos 150 bytes dentro de la propia biblioteca (el cliente la
-  incluye donde quiera) y un búfer de salida de 16 bytes que da el cliente,
-  visible para el driver (por encima de `$4000`). El mensaje directo se guarda
-  en la biblioteca y se copia a ese búfer al enviarlo.
-- **Teclas pulsadas para reanudar (opcional):** 2048 bytes (16 canales × 128
-  notas, velocidad de cada una). Si el cliente no da búfer, la
-  reanudación no vuelve a atacar las notas que sonaban.
+- **Sequence:** in 8 KB banks whose numbers the client gives in a table. The
+  library reads through an MMU slot the client chooses (`$50`–`$57`) and
+  restores it before returning from each call.
+- **State:** about 150 bytes inside the library itself (the client includes
+  it wherever it likes) and a 16-byte output buffer the client provides,
+  visible to the driver (above `$4000`). The direct message is kept in the
+  library and copied to that buffer when sent.
+- **Keys down, for resuming (optional):** 2048 bytes (16 channels × 128
+  notes, the velocity of each). If the client gives no buffer, resuming does
+  not strike again the notes that were sounding.
 
-### Reloj
+### Clock
 
-Cada llamada recibe en `DE` la hora actual en milisegundos, un contador de 16
-bits que da vueltas. La biblioteca sólo usa diferencias módulo 65536, así que
-basta con llamarla al menos una vez cada 30 s; por dentro lleva el tiempo de la
-secuencia en 32 bits.
+Each call takes in `DE` the current time in milliseconds, a 16-bit counter
+that wraps. The library only uses differences modulo 65536, so it is enough to
+call it at least once every 30 s; inside, it keeps the sequence time in
+32 bits.
 
-Para quien no tenga reloj propio, la biblioteca trae una rutina opcional que
-se llama una vez por cuadro (por ejemplo, desde la interrupción) y suma la
-duración real del cuadro en ms con 8 bits de fracción. La duración se mide al
-iniciar contando líneas, como `.MT32 play` desde #50 (20,26 ms a 50 Hz y
-17,20 ms a 60 Hz en el Next medido). Con ese reloj la resolución es de un
-cuadro. Uno más fino, interpolando con el raster, queda para más adelante si
-hace falta.
+For those without a clock of their own, the library has an optional routine
+that is called once per frame (from the interrupt, for example) and adds the
+real length of the frame in ms with 8 bits of fraction. The length is
+measured at start-up by counting lines, as `.MT32 play` does since #50
+(20.26 ms at 50 Hz and 17.20 ms at 60 Hz on the Next measured). With that
+clock the resolution is one frame. A finer one, interpolating with the
+raster, is left for later if needed.
 
-### Llamadas
+### Calls
 
-Convención como la del driver: registros de entrada, carry activo y `A` con
-el código si hay error. No usa `IY` (la ROM la necesita en las
-interrupciones) y conserva `IX`.
+The same convention as the driver: input registers, carry set and the code
+in `A` on error. It does not use `IY` (the ROM needs it in interrupts) and
+keeps `IX`.
 
-| Rutina | Entrada | Efecto |
+| Routine | Input | Effect |
 | --- | --- | --- |
-| `gs_init` | `HL` = búfer de salida de 16 bytes, `A` = registro MMU para leer (`$50`–`$57`), `DE` = tabla de teclas (2048 bytes) o 0 | Prepara el estado |
-| `gs_open` | `HL` = tabla de bancos (número de bancos y lista) | Comprueba cabecera, versión, longitudes y suma; queda parada al principio |
-| `gs_start` | `DE` = ahora | Limpia el sintetizador (como la parada) y empieza a sonar desde el principio; el tiempo de la canción arranca cuando la limpieza ha salido |
-| `gs_pump` | `DE` = ahora, `B` = presupuesto | Envía lo que ya toca, en hasta `B` escrituras de 16 bytes (0 cuenta como 1; agrupa varios mensajes de canal cortos si caben). Hace otra escritura sólo si el driver aceptó todos los bytes de la anterior y queda algo por enviar, así que con poca música cuesta lo mismo con cualquier presupuesto. Nunca espera. Devuelve en `A` el estado |
-| `gs_pause` | `DE` = ahora | Congela el tiempo, termina el mensaje a medias y después envía CC7=0, CC123=0 y CC120=0 en los 16 canales, a lo largo de las siguientes llamadas a `gs_pump` |
-| `gs_resume` | `DE` = ahora | Desplaza el origen por lo que duró la pausa, devuelve a cada canal su último CC7 (100 si la música no lo fijó) y, si hay búfer, vuelve a atacar las notas que sonaban |
-| `gs_stop` | — | Termina el mensaje a medias (un SysEx empezado se completa) y envía CC64=0, CC123=0, CC120=0 y CC7=100 por canal en las llamadas siguientes; al acabar queda en «parada» |
-| `gs_send` | `HL` = mensaje, `B` = longitud (≤16) | Evento directo (efecto). Sale en la siguiente llamada, antes que la música pendiente, pero nunca dentro de un SysEx de la música. Carry si el búfer directo está ocupado |
-| `gs_send_long` | `HL` = mensaje, `DE` = longitud (0 sólo pregunta) | Mensaje de cualquier longitud (una trama Golem, un SysEx largo). Empieza cuando ya ha salido la música que tocaba (nunca dentro de un SysEx de la música) y, una vez empezado, va antes que todo hasta el final: no se mezcla con nada. Se lee de `HL` mientras sale: no cambiarlo ni ponerlo en la ranura MMU de `gs_init` hasta que haya salido. Carry mientras el anterior no ha salido. Es el emisor que toma `gp_set_sender` (`sound-params.md` 10.5). En el banco cargable es la entrada 11 (versión menor 1) |
-| `gs_query` | — | `A` = estado y `HL` = bloque con estado, código de error, último aviso (orden `$01`), vueltas de bucle (16 bits) y tiempo de la secuencia en ms (32 bits) y perfil de destino. Z activo si no queda nada por enviar (ni bytes, ni SysEx a medias, ni limpieza, ni mensaje directo) |
+| `gs_init` | `HL` = 16-byte output buffer, `A` = MMU register to read through (`$50`–`$57`), `DE` = key table (2048 bytes) or 0 | Prepares the state |
+| `gs_open` | `HL` = bank table (number of banks and list) | Checks the header, version, lengths and checksum; stays stopped at the start |
+| `gs_start` | `DE` = now | Cleans the synthesiser (as a stop does) and starts playing from the start; the song time starts once the clean-up has gone out |
+| `gs_pump` | `DE` = now, `B` = budget | Sends what is due, in up to `B` writes of 16 bytes (0 counts as 1; several short channel messages go together if they fit). It makes another write only if the driver took all the bytes of the previous one and something is left to send, so with little music it costs the same whatever the budget. It never waits. Returns the state in `A` |
+| `gs_pause` | `DE` = now | Freezes time, finishes the message half sent and then sends CC7=0, CC123=0 and CC120=0 on the 16 channels, over the next calls to `gs_pump` |
+| `gs_resume` | `DE` = now | Moves the origin by the length of the pause, gives each channel back its last CC7 (100 if the music did not set it) and, if there is a buffer, strikes again the notes that were sounding |
+| `gs_stop` | — | Finishes the message half sent (a SysEx begun is completed) and sends CC64=0, CC123=0, CC120=0 and CC7=100 per channel over the next calls; when done it is “stopped” |
+| `gs_send` | `HL` = message, `B` = length (≤16) | Direct event (sound effect). It goes out on the next call, before the music due, but never inside a SysEx of the music. Carry if the direct buffer is busy |
+| `gs_send_long` | `HL` = message, `DE` = length (0 only asks) | A message of any length (a Golem frame, a long SysEx). It starts when the music that was due has gone (never inside a SysEx of the music) and, once started, goes before everything else until its end: it is never mixed with anything. It is read from `HL` while it goes out: do not change it or put it in the MMU slot given to `gs_init` until it has gone. Carry while the previous one has not gone. It is the sender `gp_set_sender` takes (`sound-params.md` 10.5). In the loadable bank it is entry 11 (minor version 1) |
+| `gs_query` | — | `A` = state and `HL` = a block with the state, error code, last notice (order `$01`), loop count (16 bits), sequence time in ms (32 bits) and target profile. Z set if nothing is left to send (no bytes, no SysEx half sent, no clean-up, no direct message) |
 
-Estados: parada, sonando, en pausa, parando (limpieza en curso), terminada y
-error. Un registro mal formado en la Next lleva a «error»: se completa el
-mensaje que estuviera saliendo, se hace la misma limpieza que en una parada y
-se informa del código.
+States: stopped, playing, paused, stopping (clean-up in progress), ended and
+error. A malformed record on the Next leads to “error”: the message going out
+is completed, the same clean-up as a stop is done, and the code is reported.
 
-### Coste por llamada
+### Cost per call
 
-Medido el 6 de octubre de 2026 en el arnés de Z80 (T-states exactos de la CPU,
-sin contar la llamada al driver, que el arnés emula), con un GSEQ de estrés de
-110 KB: 31 321 mensajes cortos en ráfagas de 1 a 8 por milisegundo, SysEx de
-300 bytes, 640 teclas sostenidas y una pausa con reanudación. El driver se mide
-aparte con su arnés: un WRITE de 16 bytes cuesta 1780 T.
+Measured on 6 October 2026 in the Z80 harness (exact CPU T-states, without the
+call to the driver, which the harness emulates), with a 110 KB stress GSEQ:
+31 321 short messages in bursts of 1 to 8 per millisecond, 300-byte SysEx
+messages, 640 sustained keys and a pause with resume. The driver is measured
+separately with its own harness: a 16-byte WRITE costs 1780 T.
 
-| Caso | Antes | Ahora |
+| Case | Before | Now |
 |---|---|---|
-| `gs_pump` sin nada que enviar | ~700–1000 T | igual |
-| `gs_pump` llenando 16 bytes de mensajes cortos (lo habitual con música densa) | ~16 000 T | ~13 500 T |
-| `gs_pump`, peor caso observado | 30 423 T | 17 120 T |
-| Leer un delta (`gs_read_delta`) | ~1300 T | ~200 T (1 byte) |
-| Copiar 16 bytes de SysEx | ~12 000 T | ~8100 T |
-| Paso de pausa/parada/reanudación | hasta 10 649 T | igual |
+| `gs_pump` with nothing to send | ~700–1000 T | the same |
+| `gs_pump` filling 16 bytes with short messages (usual with dense music) | ~16 000 T | ~13 500 T |
+| `gs_pump`, worst case seen | 30 423 T | 17 120 T |
+| Reading a delta (`gs_read_delta`) | ~1300 T | ~200 T (1 byte) |
+| Copying 16 bytes of SysEx | ~12 000 T | ~8100 T |
+| A pause, stop or resume step | up to 10 649 T | the same |
 
-Peor caso con el driver: unos 19 000 T, el 3,4 % de un cuadro de 50 Hz a
-28 MHz (560 000 T) y el 27 % a 3,5 MHz.
+Worst case with the driver: about 19 000 T, 3.4 % of a 50 Hz frame at
+28 MHz (560 000 T) and 27 % at 3.5 MHz.
 
-Las dos mejoras: los bytes se leen de un tramo ya mapeado (hasta el final del
-banco o de los datos) sin comprobar el final ni calcular el banco en cada
-byte, y un delta de un byte se guarda tal cual en vez de desplazar 32 bits
-siete veces. Los bytes enviados son idénticos y los instantes difieren como
-mucho 1 ms en todas las pruebas.
+The two improvements: bytes are read from a stretch already mapped (up to the
+end of the bank or of the data) without checking the end or working out the
+bank at every byte, and a one-byte delta is kept as it is instead of shifting
+32 bits seven times. The bytes sent are identical, and the times differ by at
+most 1 ms in every test.
 
-**Ritmo y presupuesto** (decidido el 6 de octubre de 2026): con una escritura
-de 16 bytes por llamada, un juego que llama una vez por cuadro saca 800
-bytes/s, la cuarta parte del cable (3125 bytes/s). Para la música normal
-sobra (KQ5 son 109 bytes/s de media), pero las ráfagas se alargan: la de
-inicio de KQ5 (18,5 KB de SysEx) tardaría 23 s en vez de 6. Por eso `gs_pump`
-recibe en `B` cuántas escrituras puede hacer. Medido en el arnés con un cliente
-que llama una vez cada 20 ms:
+**Rate and budget** (decided on 6 October 2026): with one 16-byte write per
+call, a game that calls once per frame sends 800 bytes/s, a quarter of the
+cable (3125 bytes/s). That is plenty for normal music (KQ5 averages 109
+bytes/s), but bursts take longer: KQ5's opening burst (18.5 KB of SysEx)
+would take 23 s instead of 6. That is why `gs_pump` takes in `B` how many
+writes it may make. Measured in the harness with a client that calls once
+every 20 ms:
 
-| Fichero | Presupuesto 1 | Presupuesto 4 | Cable (cliente en bucle) |
+| File | Budget 1 | Budget 4 | Cable (client in a loop) |
 |---|---|---|---|
-| 75 KB de SysEx | 93,9 s | 24,8 s | 24,1 s |
-| Estrés de 110 KB, 20,5 s de música | 103,6 s | 26,2 s | 25,6 s |
-| Peor llamada (sin el driver) | 16 048 T | 59 832 T | — |
+| 75 KB of SysEx | 93.9 s | 24.8 s | 24.1 s |
+| 110 KB stress, 20.5 s of music | 103.6 s | 26.2 s | 25.6 s |
+| Worst call (without the driver) | 16 048 T | 59 832 T | — |
 
-Con presupuesto 4 y las cuatro escrituras del driver (4 × 1780 T), el peor
-caso son unos 67 000 T, el 12 % de un cuadro a 28 MHz; sólo ocurre mientras
-hay una ráfaga que enviar. Un juego con poco margen pasa 1 (y llama más veces
-si lo necesita); uno con margen pasa 4 y le basta una llamada por cuadro. El
-cliente `.GSQ` llama en bucle y pasa 1.
+With budget 4 and the four driver writes (4 × 1780 T), the worst case is
+about 67 000 T, 12 % of a frame at 28 MHz; it only happens while there is a
+burst to send. A game with little margin passes 1 (and calls more often if it
+needs to); one with margin passes 4 and needs only one call per frame. The
+`.GSQ` client calls in a loop and passes 1.
 
-## Clientes y pruebas
+## Clients and tests
 
-1. **Cliente de prueba propio:** un comando punto (por ejemplo `.GSQ fichero`)
-   que carga el `.GSQ` en bancos como `.MT32 play`, lleva el reloj de cuadro y
-   llama a `gs_pump` en un bucle, con P para pausa y S para parar. Sirve de
-   segundo cliente de M6 y de herramienta para el hardware.
-2. **Un juego en ZX Basic:** sustituye su reproductor por la biblioteca, con un
-   enlace para ZX Basic (rutinas en ensamblador incluidas desde un `.bas`).
-3. **Arnés:** comparar los bytes y los instantes de salida con los que calcula
-   el conversor, también con el UART limitado a 3125 bytes/s, pausas, paradas a
-   media SysEx y bucles.
+1. **Our own test client:** a dot command (for example `.GSQ file`) that
+   loads the `.GSQ` into banks as `.MT32 play` does, keeps the frame clock and
+   calls `gs_pump` in a loop, with P to pause and S to stop. It is M6's second
+   client and a tool for the hardware.
+2. **A game in ZX Basic:** replaces its player with the library, with a ZX
+   Basic binding (assembler routines included from a `.bas`).
+3. **Harness:** compare the output bytes and times with those the converter
+   computes, also with the UART limited to 3125 bytes/s, pauses, stops in the
+   middle of a SysEx, and loops.
 
-## Implementación (6 de octubre de 2026)
+## Implementation (6 October 2026)
 
-- **Biblioteca:** `src/lib/gseq.s`. Los estados son `GS_STOPPED`, `GS_PLAYING`,
-  `GS_PAUSED`, `GS_ENDED` y `GS_ERROR`; los códigos de error, `GS_ERR_*`. En cada
-  llamada a `gs_pump`, por orden: reintentar los bytes que el driver no aceptó,
-  seguir con un SysEx a medias, el mensaje directo, la limpieza de pausa,
-  parada o reanudación, y por último la música vencida (hasta 8 registros o 16
-  bytes). Pausa: CC7=0, CC123=0 y CC120=0 de un canal por llamada (9 bytes).
-  El MT-32 es de 1987 y no reconoce All Sound Off (CC120): en el Next con
-  mt32-pi, el 2026-10-06, la pausa sólo con CC120 dejaba sonar las notas. El
-  volumen a 0 las calla al momento y CC123 las suelta; CC120 se mantiene para
-  sintetizadores que sí lo entienden. Reanudar devuelve el CC7 que llevaba
-  cada canal (la biblioteca lo apunta al enviarlo; 100 si no se fijó), 5
-  canales por llamada. Parada: 12 bytes (CC64=0, CC123=0, CC120=0 y
-  CC7=100, el volumen de encendido) de un canal por llamada. La misma limpieza
-  va antes de cada canción: el mt32-pi tiene alimentación propia y conserva
-  las notas de una sesión cortada (el 2026-10-06, apagar el Next en mitad de
-  una nota hizo que esa nota volviera a sonar al cargar KQ5 en la siguiente
-  sesión) o los canales a volumen 0 tras pausa y parada. Son 192 bytes, unos
-  60 ms en el cable; el reloj de la canción no corre mientras se envían, y la
-  primera nota puede salir hasta ~20 ms tarde mientras se vacía la FIFO. Reanudación: recorre 64 entradas de la tabla
-  de teclas por llamada y vuelve a atacar hasta 5.
-- **Cliente `.GSQ fichero`:** `src/dot/gsq.s`, en `build-test-client.ps1`.
-  Carga el fichero en bancos, corre a 28 MHz y lleva un reloj de ms con el
-  raster (líneas de 224 o 228 T según el número de líneas por cuadro). P pausa
-  y reanuda; SPACE para. 4271 bytes con la biblioteca incluida. Los puntos de carga se
-  imprimen con la MMU4 del llamador, no con un banco del fichero.
-- **Arnés Z80** (UART limitado a 3125 bytes/s, tiempo según la velocidad de la
-  CPU): `TEST1`, `TESTSYX`, `TESTSAB`, `TESTSPL` y `TESTTIM` convertidos dan
-  exactamente los bytes del decodificador más la limpieza, con un error de
-  tiempo de 0–4 ms; un GSEQ de 75 KB con SysEx de hasta 9000 bytes da sus 74545
-  bytes exactos, al ritmo del cable. Un bucle de 1000 ms se repite exacto hasta
-  pulsar SPACE. Pausa en mitad de una nota: CC120 en los 16 canales, silencio,
-  y al reanudar vuelve a atacar la nota y la apaga a su tiempo musical. Parar
-  en mitad de un SysEx lo completa (`F7`) antes de la limpieza. Un fichero con
-  la suma alterada se rechaza al abrirlo; un registro inválido con suma
-  correcta para con limpieza y el informe de error. Sin fugas de bancos y con
-  MMU 3–7, IY y la memoria de BASIC intactos.
-- **Un juego completo en el Next (6 de octubre de 2026):** integrado con la
-  biblioteca en un banco mapeado en el slot 2, las canciones leídas por el
-  slot 1 y los efectos por `gs_send` con sus canales fuera de las limpiezas.
-  En el Next con mt32-pi: la pausa calla sin notas enganchadas y reanuda con el
-  volumen, los cambios de canción y los efectos funcionan. Queda validado el
-  enlace de ZX Basic en hardware. El coste por llamada está medido (ver «Coste
-  por llamada»).
+- **Library:** `src/lib/gseq.s`. The states are `GS_STOPPED`, `GS_PLAYING`,
+  `GS_PAUSED`, `GS_ENDED` and `GS_ERROR`; the error codes, `GS_ERR_*`. On each
+  call to `gs_pump`, in order: retry the bytes the driver did not take, go on
+  with a SysEx half sent, the direct message, the pause, stop or resume
+  clean-up, and finally the music due (up to 8 records or 16 bytes). Pause:
+  CC7=0, CC123=0 and CC120=0 for one channel per call (9 bytes). The MT-32 is
+  from 1987 and does not know All Sound Off (CC120): on the Next with mt32-pi,
+  on 2026-10-06, a pause with CC120 alone left the notes sounding. Volume 0
+  silences them at once and CC123 releases them; CC120 is kept for synths
+  that do understand it. Resuming gives back the CC7 each channel had (the
+  library notes it when sending it; 100 if it was not set), 5 channels per
+  call. Stop: 12 bytes (CC64=0, CC123=0, CC120=0 and CC7=100, the power-on
+  volume) for one channel per call. The same clean-up goes before every song:
+  mt32-pi has its own power supply and keeps the notes of a session cut short
+  (on 2026-10-06, switching the Next off in the middle of a note made that
+  note sound again when KQ5 was loaded in the next session) or the channels at
+  volume 0 after a pause and a stop. It is 192 bytes, about 60 ms on the
+  cable; the song clock does not run while they are sent, and the first note
+  may come out up to ~20 ms late while the FIFO empties. Resume: goes through
+  64 entries of the key table per call and strikes up to 5 again.
+- **Client `.GSQ file`:** `src/dot/gsq.s`, in `build-test-client.ps1`. Loads
+  the file into banks, runs at 28 MHz and keeps a ms clock with the raster
+  (lines of 224 or 228 T depending on the number of lines per frame). P
+  pauses and resumes; SPACE stops. 4271 bytes with the library included. The
+  loading dots are printed with the caller's MMU4, not with a bank of the
+  file.
+- **Z80 harness** (UART limited to 3125 bytes/s, time according to the CPU
+  speed): `TEST1`, `TESTSYX`, `TESTSAB`, `TESTSPL` and `TESTTIM` converted
+  give exactly the decoder's bytes plus the clean-up, with a time error of
+  0–4 ms; a 75 KB GSEQ with SysEx messages of up to 9000 bytes gives its exact
+  74545 bytes, at the pace of the cable. A 1000 ms loop repeats exactly until
+  SPACE is pressed. Pause in the middle of a note: CC120 on the 16 channels,
+  silence, and on resuming the note is struck again and released at its
+  musical time. Stopping in the middle of a SysEx completes it (`F7`) before
+  the clean-up. A file with a bad checksum is refused when opened; an invalid
+  record with a correct checksum stops with a clean-up and the error report.
+  No bank leaks, with MMU 3–7, IY and BASIC's memory intact.
+- **A whole game on the Next (6 October 2026):** integrated with the library
+  in a bank mapped in slot 2, the songs read through slot 1 and the sound
+  effects through `gs_send` with their channels kept out of the clean-ups. On
+  the Next with mt32-pi: the pause silences with no stuck notes and resumes
+  with the volume, song changes and sound effects work. This validates the ZX
+  Basic binding on hardware. The cost per call is measured (see “Cost per
+  call”).
 
-## Enlace para ZX Basic (6 de octubre de 2026)
+## ZX Basic binding (6 October 2026)
 
-ZX Basic (Boriel, el compilador de NextBuild) no puede incluir `gseq.s`
-directamente: su ensamblador no tiene la sintaxis de SNasm/sjasmplus. Y un
-juego grande tiene muy poca memoria fija libre. Por eso la biblioteca
-también se distribuye como **banco de 8 KB cargable**, y el enlace es un `.bas`
-pequeño que lo mapea, lo llama y lo desmapea.
+ZX Basic (Boriel, NextBuild's compiler) cannot include `gseq.s` directly: its
+assembler does not have the SNasm/sjasmplus syntax. And a big game has very
+little fixed memory free. That is why the library is also distributed as a
+**loadable 8 KB bank**, and the binding is a small `.bas` that maps it, calls
+it and unmaps it.
 
-- **Banco:** `src/lib/gseq_bank.s`, con un fichero por dirección de slot
-  (`gseq_4000.s` … `gseq_e000.s`) porque el código no es reubicable;
-  `tools/build-gseq-bank.ps1` genera `GSEQ4000.BIN` … `GSEQE000.BIN`. Ocupa
-  5179 bytes e incluye el búfer de salida, una copia de la tabla de bancos y la
-  tabla de teclas, así que el programa sólo aporta el banco. Empieza por una
-  tabla de saltos (entrada × 3: init, open, start, pump, pause, resume, stop,
-  send, query) y lleva «GSEQ», 1, 0 en el desplazamiento 27. Sirve también
-  para C o cualquier lenguaje que pueda mapear un banco y hacer `CALL`.
-- **Enlace:** `src/lib/gseq.bas` (MIT). `GsSetLibrary(banco, NextReg del slot)`,
-  `GsInit(NextReg de la ventana de datos, teclas, canales)` (comprueba la firma),
-  `GsOpen()` con la tabla en `gsBankTable`, `GsStart`, `GsPump(ahora,
-  presupuesto)`, `GsPause`, `GsResume`, `GsStop`, `GsSend(dirección, longitud)`
-  y `GsQuery()` (copia el bloque de información en `gsInfo` y pone `gsBusy`).
-  Devuelven el estado o 255 con el código en `gsError`; un error de registro
-  durante la reproducción deja el estado `GS_ERROR` y el código en
-  `gsInfo(1)`.
-- **Reglas de memoria:** cada llamada mapea el banco en su slot y después
-  devuelve lo que había. Cada entrada del banco pone la ROM en MMU0/1 durante
-  la llamada (lo exige GOLEM.DRV) y después deja lo que hubiera, y `gs_pump`
-  devuelve la ventana de datos a su contenido antes de cada WRITE. Así el
-  código que llama puede estar paginado en el slot 1 y la ventana puede ser el
-  slot 0 o 1. Ni la pila, ni la rutina de interrupción, ni la tabla de bancos,
-  ni el mensaje de `GsSend` pueden estar en MMU0/1, en el slot del banco ni en
-  la ventana de datos. `GS_MAX_BANKS` (por defecto 224) limita la tabla de
-  bancos para quien vaya justo de memoria fija.
-- **Canales de la limpieza** (6 de octubre de 2026):
-  `gs_set_channels` (en el banco, `HL` de init; en el enlace, el tercer
-  parámetro de `GsInit`, 0 = todos) dice qué canales pueden tocar las
-  limpiezas de inicio, pausa, reanudación y parada. Un juego puede reservar
-  canales para sus efectos, enviados con `gs_send`; si la pausa de la música les
-  pusiera CC7=0, también callaría los efectos. En el arnés, con los canales 4 y
-  5 fuera, la limpieza de inicio y fin y la de pausa los saltan (126 bytes en
-  vez de 144) y la reanudación no les restaura el volumen.
-- **Secuencias en mitad de un banco** (6 de octubre de 2026):
-  `gs_open` recibe en `DE` dónde empieza la secuencia dentro del primer banco
-  (0–8191), y `GsOpen(desplazamiento)` lo pasa. Varias secuencias cortas, o una
-  secuencia y otros datos (por ejemplo, una paleta delante), pueden compartir
-  bancos.
-- **IX:** NextZXOS toma el búfer de `HL` en un comando punto y de `IX` en un
-  programa. `gs_pump` pone ahora los dos antes del WRITE;
-  el enlace conserva el `IX` de ZX Basic.
-- **Prueba en el arnés:** `tests/zxbasic/gseq_test.bas` compilado con ZX Basic
-  1.18.7 como comando punto, con el banco y el fichero precargados, el driver
-  leyendo el búfer de `IX` y un reloj de ms. TEST1, TESTSYX, TESTSPL y un
-  GSEQ de 75 KB en 10 bancos dan exactamente los bytes esperados; el de estrés
-  con pausa a los 3 s, reanudación a los 4 s y un `GsSend` a los 6 s da
-  silencio de 3,07 a 4,00 s y el efecto a los 6,03 s. Un fichero con la suma
-  mal da `GS_ERR_CHECKSUM` al abrir, un registro inválido deja `GS_ERROR` con
-  `GS_ERR_RECORD` en `gsInfo(1)`, y un banco sin la firma da
-  `GS_ERR_LIBRARY` (7, propio del enlace) sin llamar a nada.
-- **Disposición de un juego en el arnés:** el arnés modela también MMU0–2 y
-  hace fallar el driver si no hay ROM en MMU0/1. El programa de prueba
-  compilado en $8000, con la pila en el slot 3, la biblioteca en el slot 2
-  (`GSEQ4000.BIN`), la ventana en el slot 1 y la secuencia a 1024 bytes del
-  principio de su banco da los bytes exactos de TEST1 y del GSEQ de 75 KB, sin
-  ninguna llamada al driver sin ROM; con la biblioteca anterior el mismo caso
-  falla con `GS_ERR_DRIVER`, que es lo que la prueba debe detectar.
+- **Bank:** `src/lib/gseq_bank.s`, with one file per slot address
+  (`gseq_4000.s` … `gseq_e000.s`) because the code is not relocatable;
+  `tools/build-gseq-bank.ps1` makes `GSEQ4000.BIN` … `GSEQE000.BIN`. It takes
+  5179 bytes and includes the output buffer, a copy of the bank table and the
+  key table, so the program only supplies the bank. It starts with a jump
+  table (entry × 3: init, open, start, pump, pause, resume, stop, send,
+  query) and carries “GSEQ”, 1, 0 at offset 27. It also serves C or any
+  language that can map a bank and `CALL` it.
+- **Binding:** `src/lib/gseq.bas` (MIT). `GsSetLibrary(bank, slot NextReg)`,
+  `GsInit(data window NextReg, keys, channels)` (checks the signature),
+  `GsOpen()` with the table in `gsBankTable`, `GsStart`, `GsPump(now,
+  budget)`, `GsPause`, `GsResume`, `GsStop`, `GsSend(address, length)` and
+  `GsQuery()` (copies the information block to `gsInfo` and sets `gsBusy`).
+  They return the state, or 255 with the code in `gsError`; a record error
+  during playback leaves the state `GS_ERROR` and the code in `gsInfo(1)`.
+- **Memory rules:** each call maps the bank in its slot and then puts back
+  what was there. Each bank entry puts the ROM in MMU0/1 for the call (as
+  GOLEM.DRV requires) and then leaves whatever was there, and `gs_pump` puts
+  the data window back to its contents before each WRITE. So the calling code
+  may be paged in slot 1, and the window may be slot 0 or 1. Neither the
+  stack, the interrupt routine, the bank table nor the message of `GsSend`
+  may be in MMU0/1, in the bank's slot or in the data window. `GS_MAX_BANKS`
+  (224 by default) limits the bank table for those short of fixed memory.
+- **Clean-up channels** (6 October 2026): `gs_set_channels` (in the bank,
+  `HL` of init; in the binding, the third parameter of `GsInit`, 0 = all)
+  says which channels the start, pause, resume and stop clean-ups may touch.
+  A game can keep channels for its sound effects, sent with `gs_send`; if the
+  music's pause set their CC7 to 0, it would silence the effects too. In the
+  harness, with channels 4 and 5 left out, the start, end and pause clean-ups
+  skip them (126 bytes instead of 144) and resuming does not restore their
+  volume.
+- **Sequences in the middle of a bank** (6 October 2026): `gs_open` takes in
+  `DE` where the sequence starts within the first bank (0–8191), and
+  `GsOpen(offset)` passes it. Several short sequences, or a sequence and
+  other data (a palette in front, for example), can share banks.
+- **IX:** NextZXOS takes the buffer from `HL` in a dot command and from `IX`
+  in a program. `gs_pump` now sets both before the WRITE; the binding keeps
+  ZX Basic's `IX`.
+- **Harness test:** `tests/zxbasic/gseq_test.bas` compiled with ZX Basic
+  1.18.7 as a dot command, with the bank and the file preloaded, the driver
+  reading the buffer from `IX` and a ms clock. TEST1, TESTSYX, TESTSPL and a
+  75 KB GSEQ in 10 banks give exactly the expected bytes; the stress file
+  with a pause at 3 s, resume at 4 s and a `GsSend` at 6 s gives silence from
+  3.07 to 4.00 s and the effect at 6.03 s. A file with a bad checksum gives
+  `GS_ERR_CHECKSUM` on opening, an invalid record leaves `GS_ERROR` with
+  `GS_ERR_RECORD` in `gsInfo(1)`, and a bank without the signature gives
+  `GS_ERR_LIBRARY` (7, the binding's own) without calling anything.
+- **A game's layout in the harness:** the harness also models MMU0–2 and
+  makes the driver fail if there is no ROM in MMU0/1. The test program
+  compiled at $8000, with the stack in slot 3, the library in slot 2
+  (`GSEQ4000.BIN`), the window in slot 1 and the sequence 1024 bytes into its
+  bank gives the exact bytes of TEST1 and of the 75 KB GSEQ, with no driver
+  call without the ROM; with the earlier library the same case fails with
+  `GS_ERR_DRIVER`, which is what the test must catch.
 
-## Preguntas abiertas
+## Open questions
 
-- **Varias secuencias a la vez** (música y jingles): en fase 1, una sola. Los
-  efectos van por `gs_send`. La fase 3 de iMUSE trae varios reproductores.
+- **Several sequences at once** (music and jingles): one only in phase 1.
+  Sound effects go through `gs_send`. iMUSE phase 3 brings several players.

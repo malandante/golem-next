@@ -55,7 +55,7 @@ def ext(c,r,num,lab,col,x=None):
     marks.append((num,lab,col))
 # rails joined (jumpers over the top of the board)
 jumper(RL_P,ry(1),RR_P,ry(1),VCC); jumper(RL_M,ry(2),RR_M,ry(2),GND)
-chip(3,7,'74HCT125','zócalo de 14')
+chip(3,7,'74HCT125','14-pin socket')
 for r,rail in ((3,RL_M),(7,RL_M),(9,RL_M)): jumper(cx('a'),ry(r),rail,ry(r),GND)
 jumper(cx('a'),ry(6),RL_P,ry(6),VCC)
 for r in (3,4,7): jumper(cx('j'),ry(r),RR_P,ry(r),VCC)
@@ -64,7 +64,7 @@ cap(RR_P,ry(6),RR_M,ry(6),'C1',(RR_P+RR_M)/2,ry(6)-11)
 res(cx('c'),ry(5),cx('c'),ry(11),'R2 220 Ω')
 jumper(cx('a'),ry(12),RL_P,ry(12),VCC)
 res(cx('d'),ry(12),cx('d'),ry(14),'R1 220 Ω')
-chip(15,4,'H11L1','zócalo de 8')
+chip(15,4,'H11L1','8-pin socket')
 res(cx('c'),ry(15),cx('c'),ry(20),'R3 220 Ω')
 leads(cx('b'),ry(15),cx('b'),ry(16))
 a(f'<rect x="{cx("b")-5}" y="{ry(15)+3}" width="10" height="18" fill="#eee" stroke="#333"/>')
@@ -73,34 +73,34 @@ a(f'<text x="{cx("b")}" y="{ry(15)-12}" font-size="12" fill="#fff" text-anchor="
 jumper(cx('j'),ry(15),RR_P,ry(15),VCC); jumper(cx('j'),ry(16),RR_M,ry(16),GND)
 cap(cx('h'),ry(15),cx('h'),ry(16),'C2',cx('h')-16,ry(15)+16)
 res(cx('i'),ry(17),cx('i'),ry(22),'R4 470 Ω')
-ext('b',4,'1','DB9 patilla 7 (TX del Next)','#16a34a')
-ext('a',11,'2','DIN OUT patilla 5','#9333ea')
-ext('a',14,'3','DIN OUT patilla 4','#9333ea')
-ext(None,23,'4','DIN OUT patilla 2 (malla)','#9333ea',x=RL_M)
-ext('a',16,'5','DIN IN patilla 5','#ea580c')
-ext('a',20,'6','DIN IN patilla 4','#ea580c')
-ext('j',22,'7','DB9 patilla 9 (RX del Next)','#16a34a')
-ext(None,21,'8','DB9 patilla 8 (masa)','#16a34a',x=RL_M)
-ext(None,24,'9','DB9 patilla 5 (+5 V)','#16a34a',x=RL_P)
+ext('b',4,'1','DB9 pin 7 (Next TX)','#16a34a')
+ext('a',11,'2','DIN OUT pin 5','#9333ea')
+ext('a',14,'3','DIN OUT pin 4','#9333ea')
+ext(None,23,'4','DIN OUT pin 2 (shield)','#9333ea',x=RL_M)
+ext('a',16,'5','DIN IN pin 5','#ea580c')
+ext('a',20,'6','DIN IN pin 4','#ea580c')
+ext('j',22,'7','DB9 pin 9 (Next RX)','#16a34a')
+ext(None,21,'8','DB9 pin 8 (ground)','#16a34a',x=RL_M)
+ext(None,24,'9','DB9 pin 5 (+5 V)','#16a34a',x=RL_P)
 # legend
 y=Y0
-a(f'<text x="{LEGX}" y="{y}" font-size="16" font-weight="bold" fill="#111">Hilos que salen de la placa</text>'); y+=26
+a(f'<text x="{LEGX}" y="{y}" font-size="16" font-weight="bold" fill="#111">Wires leaving the board</text>'); y+=26
 for num,lab,col in marks:
     a(f'<circle cx="{LEGX+10}" cy="{y-5}" r="9" fill="{col}"/><text x="{LEGX+10}" y="{y-1}" font-size="11" font-weight="bold" fill="#fff" text-anchor="middle">{num}</text>')
     a(f'<text x="{LEGX+28}" y="{y}" font-size="14" fill="#111">{lab}</text>'); y+=24
 y+=12
-a(f'<text x="{LEGX}" y="{y}" font-size="16" font-weight="bold" fill="#111">Leyenda</text>'); y+=24
-for t in ('Curvas rojas/azules: puentes de hilo a + / −.',
-          'Pasan por encima, no tocan nada más.',
-          'Punto blanco del chip = patilla 1, hacia arriba.',
-          'Muesca del zócalo hacia arriba (fila 3 y 15).',
-          'H11L1 en zócalo de 8: ocupa filas 15–17,',
-          'la fila 18 del zócalo queda vacía.',
-          'D1: la franja negra hacia la fila 15.',
-          'C1 entre los raíles + y − de la derecha (fila 6).',
-          'Raíles: sigue las marcas + / − impresas en la placa.',
-          'Filas 1 y 2: unen los raíles izquierdo y derecho.',
-          'La malla (patilla 2) del DIN IN no se conecta.'):
+a(f'<text x="{LEGX}" y="{y}" font-size="16" font-weight="bold" fill="#111">Key</text>'); y+=24
+for t in ('Red/blue curves: wire links to + / −.',
+          'They pass over the top and touch nothing else.',
+          'White dot on the chip = pin 1, at the top.',
+          'Socket notch at the top (rows 3 and 15).',
+          'H11L1 in the 8-pin socket: it takes rows 15–17,',
+          'row 18 of the socket stays empty.',
+          'D1: the black band towards row 15.',
+          'C1 between the right-hand + and − rails (row 6).',
+          'Rails: follow the + / − marks printed on the board.',
+          'Rows 1 and 2: join the left and right rails.',
+          'The DIN IN shield (pin 2) is not connected.'):
     a(f'<text x="{LEGX}" y="{y}" font-size="13" fill="#333">{t}</text>'); y+=20
 a('</svg>')
-open('hardware/joystick-midi/montaje-perma-proto.svg','w').write("\n".join(o))
+open('hardware/joystick-midi/perma-proto-assembly.svg','w').write("\n".join(o))

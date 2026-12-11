@@ -1,119 +1,127 @@
-# Control bidireccional Golem para mt32-pi
+# Golem two-way control for mt32-pi
 
-Estado: protocolo experimental v1 implementado el 2026-10-03 en el fork
-`malandante/mt32-pi`, rama `golem-control-protocol-v1`. El ID `$7D` es de
-desarrollo; la decisión sobre un ID MIDI de producción queda aplazada.
+*Versión en español: [es/mt32-pi-control.md](es/mt32-pi-control.md).*
 
-## Compatibilidad
+Status: experimental protocol v1, implemented on 2026-10-03 in the fork
+`malandante/mt32-pi`, branch `golem-control-protocol-v1`. The ID `$7D` is the
+one for development use; the choice of a production MIDI ID is postponed.
 
-El fork conserva sin cambios los SysEx oficiales de cinco bytes de mt32-pi
-v0.13.1 (`F0 7D 01|02|03 xx F7`). Golem usa un espacio distinguible por la
-firma ASCII `GLM`; el tráfico musical y los SysEx Roland pasan transparentes.
-Sólo la entrada MIDI serie activa genera respuestas, para que la Pi no replique
-órdenes USB/RTP hacia un UART que no las originó.
+## Compatibility
 
-## Formato
+The fork keeps mt32-pi v0.13.1's official five-byte SysEx messages unchanged
+(`F0 7D 01|02|03 xx F7`). Golem uses a space of its own, told apart by the
+ASCII signature `GLM`; music and Roland SysEx pass through untouched. Only the
+serial MIDI input produces replies, so the Pi never answers USB/RTP commands
+to a UART that did not send them.
+
+## Format
 
 ```text
-petición:  F0 7D 47 4C 4D 01 tt cc [payload] F7
-respuesta: F0 7D 47 4C 4D 01 tt rr cc [payload] F7
+request:  F0 7D 47 4C 4D 01 tt cc [payload] F7
+reply:    F0 7D 47 4C 4D 01 tt rr cc [payload] F7
 ```
 
-Todos los campos interiores son datos SysEx de siete bits. `01` es la versión,
-`tt` la transacción, `cc` el comando y `rr` el tipo de respuesta.
+All the fields inside are seven-bit SysEx data. `01` is the version, `tt` the
+transaction, `cc` the command and `rr` the kind of reply.
 
-| Comando | Valor | Payload de petición |
+| Command | Value | Request payload |
 | --- | ---: | --- |
-| `GET_STATUS` | `00` | ninguno |
+| `GET_STATUS` | `00` | none |
 | `SET_SYNTH` | `01` | `00` Munt, `01` FluidSynth, `02` OPL3 (firmware golem-1.2.0) |
 | `SET_ROM` | `02` | `00` old, `01` new, `02` CM-32L |
-| `SET_SOUNDFONT` | `03` | índice de 14 bits: bajo 7, alto 7 |
-| `SET_USB_OUT` | `04` | `00` off, `01` on, `02` bridge, `7F` sólo consulta |
-| `SET_PARAM` | `05` | parámetro, valor (`7F` sólo consulta) |
-| `SAVE` | `06` | `00` guardar en `golem.cfg`, `01` borrarlo |
+| `SET_SOUNDFONT` | `03` | 14-bit index: low 7, high 7 |
+| `SET_USB_OUT` | `04` | `00` off, `01` on, `02` bridge, `7F` query only |
+| `SET_PARAM` | `05` | parameter, value (`7F` query only) |
+| `SAVE` | `06` | `00` save to `golem.cfg`, `01` delete it |
 
-| Respuesta | Valor | Payload |
+| Reply | Value | Payload |
 | --- | ---: | --- |
-| `ACCEPTED` | `40` | ninguno |
-| `READY` | `41` | valor aplicado |
-| `ERROR` | `42` | código de error |
-| `STATUS` | `43` | capacidades/estado, siete bytes |
+| `ACCEPTED` | `40` | none |
+| `READY` | `41` | value applied |
+| `ERROR` | `42` | error code |
+| `STATUS` | `43` | capabilities and state, seven bytes |
 
-Errores: `01` petición mal formada, `02` versión no soportada, `03` comando
-desconocido, `04` parámetro inválido, `05` recurso no disponible y `06` fallo
-de operación.
+Errors: `01` malformed request, `02` unsupported version, `03` unknown
+command, `04` invalid parameter, `05` resource not available and `06`
+operation failed.
 
-El payload de `STATUS` contiene capacidades low/high, disponibilidad de Munt,
-FluidSynth y OPL3 (bits 0, 1 y 2), motor activo, ROM activa e índice SoundFont low/high. El valor
-`7F` o `3FFF` representa estado no disponible cuando corresponda.
+The `STATUS` payload holds the capabilities (low, high), which of Munt,
+FluidSynth and OPL3 are available (bits 0, 1 and 2), the active engine, the
+active ROM set and the SoundFont index (low, high). `7F` or `3FFF` means not
+available where that applies.
 
-`SET_USB_OUT` (firmware golem-1.1.0, capacidad bit 4, #85) decide si el MIDI
-del Next sale también por los dispositivos USB-MIDI de la Pi: `on` con el
-sinte sonando, `bridge` con el sinte callado. Su `READY` lleva dos bytes:
-modo activo y número de dispositivos USB-MIDI. `7F` no cambia nada y acepta
-cualquier modo en el `READY`. Un firmware anterior contesta `ERROR 03`.
+`SET_USB_OUT` (firmware golem-1.1.0, capability bit 4, #85) decides whether
+MIDI from the Next also goes out to the Pi's USB MIDI devices: `on` with the
+synth playing, `bridge` with the synth silent. Its `READY` carries two bytes:
+the active mode and the number of USB MIDI devices. `7F` changes nothing and
+the client takes any mode in the `READY`. An older firmware answers
+`ERROR 03`.
 
-`SET_PARAM` (firmware golem-1.1.0, capacidad bit 5) cambia un ajuste del
-firmware; `.golem set` lo usa. Su `READY` lleva dos bytes: parámetro y valor
-vigente. Con valor `7F` no cambia nada y el cliente acepta cualquier valor.
+`SET_PARAM` (firmware golem-1.1.0, capability bit 5) changes a firmware
+setting; `.golem set` uses it. Its `READY` carries two bytes: the parameter
+and its current value. With value `7F` nothing changes and the client takes
+any value.
 
-| Parámetro | Valor | Rango | Qué cambia |
+| Parameter | Value | Range | What it changes |
 | --- | ---: | --- | --- |
-| volume | `00` | 0–100 | volumen general de los dos motores (como botones y rueda) |
-| fx | `01` | 0/1 | reverberación y chorus de FluidSynth en todos los canales |
-| channels | `02` | 0/1 | canales del MT-32: estándar 2–10 o alternativos 1–8 y 10 |
-| thru | `03` | 0/1 | la entrada USB-MIDI también hacia los dispositivos USB |
-| keys | `04` | 0/1 | la entrada USB-MIDI también hacia el Next por el UART |
-| bank | `05` | 0–127 | banco del motor OPL3: 0–78 incluidos, 79 en adelante los `.wopl` de `SD:opl3/` (firmware golem-1.2.0) |
-| loud | `06` | 0/1 | sube el sintetizador con un limitador (firmware golem-1.2.0) |
+| volume | `00` | 0–100 | master volume of both engines (as the buttons and the knob) |
+| fx | `01` | 0/1 | FluidSynth reverb and chorus on every channel |
+| channels | `02` | 0/1 | MT-32 channels: standard 2–10 or alternate 1–8 and 10 |
+| thru | `03` | 0/1 | the USB MIDI input also to the USB devices |
+| keys | `04` | 0/1 | the USB MIDI input also to the Next, through the UART |
+| bank | `05` | 0–127 | OPL3 engine bank: 0–78 built in, 79 on the `.wopl` files in `SD:opl3/` (firmware golem-1.2.0) |
+| loud | `06` | 0/1 | the synth louder, through a limiter (firmware golem-1.2.0) |
 
-Con `keys` el firmware manda al Next, por el mismo UART que las respuestas
-Golem, los mensajes de canal, los de sistema común y los SysEx que llegan por
-USB-MIDI o Pisound. Los manda enteros y desde la misma tarea que las
-respuestas, así que nunca se intercalan; si no caben en el búfer de
-transmisión, se descartan enteros. No manda bytes de tiempo real (`F8`–`FF`).
-Un cliente que lee el UART debe apartar las tramas Golem (firma `GLM`) del MIDI.
+With `keys` the firmware sends to the Next, through the same UART as the
+Golem replies, the channel messages, system common messages and SysEx that
+arrive by USB MIDI or Pisound. It sends them whole and from the same task as
+the replies, so they never interleave; if they do not fit in the transmit
+buffer they are dropped whole. It does not send real-time bytes (`F8`–`FF`).
+A client that reads the UART must set Golem frames (signature `GLM`) apart
+from the MIDI.
 
-Un parámetro desconocido o un valor fuera de rango dan `ERROR 04`; `fx` sin
-FluidSynth o `channels` sin MT-32, `ERROR 05`. Los ajustes duran hasta apagar
-la Pi. El firmware guarda los canales y el volumen del MT-32 y los vuelve a
-mandar justo detrás de cada SysEx de reset del MT-32 (`F0 41 1x 16 12 7F …`)
-y tras cambiar de ROM; `fx` se mantiene al cambiar de SoundFont.
+An unknown parameter or a value out of range give `ERROR 04`; `fx` without
+FluidSynth or `channels` without the MT-32, `ERROR 05`. The settings last
+until the Pi is switched off. The firmware keeps the MT-32 channels and
+volume and sends them again right after every MT-32 reset SysEx
+(`F0 41 1x 16 12 7F …`) and after a ROM change; `fx` is kept across
+SoundFont changes.
 
-`SAVE` (firmware golem-1.1.0, capacidad bit 6) escribe `golem.cfg` en la SD
-de la Pi con el motor, la ROM, el SoundFont, los canales del MT-32, `usb_out`,
-`usb_in_thru` y, en la sección `[golem]`, `volume` y `effects`. Lo escribe en
-`golem.tmp` y lo renombra, así que un fallo deja el anterior. El kernel lee
-`golem.cfg` después de `mt32-pi.cfg`, con lo que sus valores mandan. `01` lo
-borra. `READY` repite la acción; un fallo de la SD da `ERROR 06`.
+`SAVE` (firmware golem-1.1.0, capability bit 6) writes `golem.cfg` on the
+Pi's SD card with the engine, the ROM set, the SoundFont, the MT-32
+channels, `usb_out`, `usb_in_thru` and, in the `[golem]` section, `volume`
+and `effects`. It writes `golem.tmp` and renames it, so a failure leaves the
+previous one. The kernel reads `golem.cfg` after `mt32-pi.cfg`, so its values
+win. `01` deletes it. `READY` repeats the action; an SD card failure gives
+`ERROR 06`.
 
-## Semántica
+## Rules
 
-Una orden administrativa sólo tiene éxito después de `ACCEPTED` y del terminal
-`READY` con la misma versión, transacción y comando. `GET_STATUS` termina con
-`STATUS`. `ERROR` es terminal incluso si llega antes de `ACCEPTED`. Respuestas
-obsoletas o ajenas se ignoran; ausencia de terminal produce timeout del cliente.
-Vaciar la FIFO TX nunca equivale a confirmación remota.
+An administrative command succeeds only after `ACCEPTED` and the final
+`READY` with the same version, transaction and command. `GET_STATUS` ends with
+`STATUS`. `ERROR` is final even when it comes before `ACCEPTED`. Old or
+unrelated replies are ignored; without a final reply the client times out.
+An empty TX FIFO never counts as a confirmation from the other side.
 
-`GOLEM.DRV` ABI 0.2 añade `READ=6`, no bloqueante y limitado a 16 bytes. El
-driver no conoce esta gramática. `.GOLEM` ensambla peticiones, consume RX y usa
-una ventana de 1500 frames; una futura API cooperativa conservará la máquina de
-estados pero sustituirá la espera foreground por `update`.
+`GOLEM.DRV` ABI 0.2 adds `READ=6`, non-blocking and limited to 16 bytes. The
+driver does not know this grammar. `.GOLEM` builds the requests, reads RX
+and waits up to 1500 frames; a future cooperative API will keep the state
+machine but replace the foreground wait with an `update` call.
 
-## Evidencia
+## Evidence
 
-- Tests host: vectores compartidos con el fork, framing fragmentado, ruido,
-  respuesta obsoleta, orden `ACCEPTED→READY`, `ERROR` y timeout.
-- CSpect bidireccional: cuatro órdenes completas con `ACK/READY` y marcador
-  final; repetida inyectando respuestas de transacción antigua.
-- CSpect negativo: `ERROR 05` remoto devuelve el control sin bloqueo.
-- CSpect timeout: una petición sin respuesta agota el límite y devuelve el
-  control; las tres órdenes siguientes completan y se alcanza el marcador.
-- El fork pasó lint y builds Pi 2, Pi 3-64 y Pi 4-64, normales y HDMI, en
-  GitHub Actions.
+- Host tests: vectors shared with the fork, fragmented framing, noise, an
+  old reply, `ACCEPTED→READY` order, `ERROR` and time-out.
+- Two-way CSpect: four whole commands with `ACK/READY` and a final marker;
+  repeated with replies of an old transaction injected.
+- Negative CSpect: a remote `ERROR 05` gives control back without blocking.
+- CSpect time-out: a request with no reply runs out its limit and gives
+  control back; the next three commands complete and the marker is reached.
+- The fork passed lint and the Pi 2, Pi 3-64 and Pi 4-64 builds, normal and
+  HDMI, on GitHub Actions.
 
-El 2026-10-14 el mismo diálogo funcionó en el Next contra una Raspberry Pi 4
-(firmware de malandante/mt32-pi#4): estado, motor, ROM, SoundFont y
-`SET_USB_OUT`, comprobado de oído. Pendiente: medir con el analizador el audio
-I²S y los tiempos de carga de SoundFont en la Pi 4. CSpect valida software, no el
-cable, niveles eléctricos ni el UART físico.
+On 2026-10-14 the same dialogue worked on the Next with a Raspberry Pi 4
+(firmware of malandante/mt32-pi#4): status, engine, ROM set, SoundFont and
+`SET_USB_OUT`, checked by ear. Still to do: measure the I²S audio and the
+SoundFont loading times on the Pi 4 with the analyser. CSpect checks the
+software, not the cable, the electrical levels or the physical UART.

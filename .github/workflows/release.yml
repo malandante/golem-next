@@ -2,13 +2,14 @@ name: release
 
 # Builds the SD package on every push (artifact) and, for a v* tag, publishes
 # it as a GitHub release with the notes of RELEASE_NOTES.md. Run by hand with a
-# tag (for example v1.0.0) it creates that tag on the commit and publishes it.
+# tag (for example v1.0.0) it makes a draft release of that commit, published
+# by hand on GitHub.
 on:
   push:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to create and publish (v1.2.3)
+        description: Release tag for a draft release (v1.2.3)
         required: true
 
 permissions:
@@ -51,4 +52,6 @@ jobs:
         if: steps.version.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ steps.version.outputs.tag }}" "dist/golem-next-${{ steps.version.outputs.version }}.zip" --target "$GITHUB_SHA" --title "golem-next ${{ steps.version.outputs.version }}" --notes-file notes.md
+        # A manual run makes a draft, published by hand on GitHub (which
+        # creates the tag then); a pushed v* tag publishes at once
+        run: gh release create "${{ steps.version.outputs.tag }}" "dist/golem-next-${{ steps.version.outputs.version }}.zip" --target "$GITHUB_SHA" --title "golem-next ${{ steps.version.outputs.version }}" --notes-file notes.md ${{ inputs.tag != '' && '--draft' || '' }}

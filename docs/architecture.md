@@ -1,152 +1,157 @@
-# Arquitectura de transporte de golem-next / Golem
+# golem-next / Golem transport architecture
 
-Estado: diseño en implementación, actualizado 2026-10-03. Este documento
-describe la base NextZXOS/UART/I2S ya implementada. La ampliación de producto y
-la API genérica están en [golem-architecture.md](golem-architecture.md). El
-hardware continúa sin validar.
+*Versión en español: [es/architecture.md](es/architecture.md).*
 
-## 1. Alcance y flujo
+Status: design being implemented, updated 2026-10-03. This document describes
+the NextZXOS/UART/I2S base already implemented. The product extension and the
+generic API are in [golem-architecture.md](golem-architecture.md). The
+hardware is still not validated.
 
-mt32-pi ejecutará bare metal en una Raspberry Pi 4 externa. El header
-Accelerator del Next transportará UART y retorno I²S mediante GPIO estándar.
-El módulo Golem v1 seleccionará Munt o FluidSynth mediante el SysEx versionado
-del fork mt32-pi y recibirá su confirmación por el mismo UART. No se requiere
-NextPi/Linux, servidor de red en la Pi, síntesis en el Z80 ni integración
-específica con ningún juego.
+## 1. Scope and flow
+
+mt32-pi will run bare metal on an external Raspberry Pi 4. The Next's
+Accelerator header will carry the UART and the I²S return through standard
+GPIOs. The Golem v1 module will select Munt or FluidSynth with the mt32-pi
+fork's versioned SysEx and get its confirmation through the same UART. No
+NextPi/Linux, network server on the Pi, synthesis on the Z80 or integration
+specific to any game is needed.
 
 ```mermaid
 flowchart LR
-  F[Archivo MIDI] --> P[.MT32: parser y secuenciador]
+  F[MIDI file] --> P[.MT32: parser and sequencer]
   P -->|M_DRVAPI| D[GOLEM.DRV]
-  D <-->|UART MIDI bidireccional| M[Golem Pi 4 / mt32-pi]
-  M --> E{Motor}
+  D <-->|two-way UART MIDI| M[Golem Pi 4 / mt32-pi]
+  M --> E{Engine}
   E --> MT[Munt]
   E --> FS[FluidSynth]
-  M -->|I2S Pi hacia Next| A[FPGA y audio Next]
+  M -->|I2S Pi to Next| A[FPGA and Next audio]
 ```
 
-## 2. Decisión: driver estándar con API propia
+## 2. Decision: a standard driver with its own API
 
-Fuente normativa consultada: [NextZXOS and esxDOS APIs, 24-05-2023, v2.08](https://gitlab.com/thesmog358/tbblue/-/raw/master/docs/nextzxos/NextZXOS_and_esxDOS_APIs.pdf), páginas 26, 35–36, 45 y 66; se estudian sus ejemplos como documentación, sin copiar código.
+Reference consulted: [NextZXOS and esxDOS APIs, 24-05-2023, v2.08](https://gitlab.com/thesmog358/tbblue/-/raw/master/docs/nextzxos/NextZXOS_and_esxDOS_APIs.pdf), pages 26, 35–36, 45 and 66; its examples are studied as documentation, without copying code.
 
-Resumen de restricciones oficiales: hasta cuatro drivers generales; imagen residente de 512 bytes relocatable y bancos adicionales opcionales. Hay entrada API e interrupción opcional. Canales/streams son una capacidad adicional del driver. La API se alcanza mediante M_DRVAPI, IDE_DRIVER o DRIVER de BASIC. M_DRVAPI ($92) recibe C=ID, B=función y HL/DE=parámetros; carry limpio indica éxito, carry activo error, A=0 driver ausente. Los buffers deben residir desde $4000. IDE_DRIVER invierte la convención de carry. El driver ejecuta con interrupciones deshabilitadas, preserva índices/alternativos y no puede usar hooks esxDOS ni restarts ordinarios.
+Summary of the official restrictions: up to four general drivers; a 512-byte relocatable resident image and optional extra banks. There is an API entry and an optional interrupt. Channels/streams are an extra capability of the driver. The API is reached through M_DRVAPI, IDE_DRIVER or BASIC's DRIVER. M_DRVAPI ($92) takes C=ID, B=function and HL/DE=parameters; carry clear means success, carry set an error, A=0 driver absent. Buffers must lie from $4000 up. IDE_DRIVER inverts the carry convention. The driver runs with interrupts disabled, keeps the index and alternate registers, and cannot use esxDOS hooks or ordinary restarts.
 
-| Opción | Valor para golem-next | Decisión |
+| Option | Value for golem-next | Decision |
 | --- | --- | --- |
-| Driver estándar + API propia | Contrato explícito de versión, errores, bloques binarios y recursos | Interfaz primaria. |
-| Driver con streams | Conveniencia para clientes BASIC orientados a canales; exige definir apertura, cierre y semántica byte a byte | Extensión futura de la misma implementación. |
-| Extensión/modificación del OS | Aumentaría mantenimiento y acoplamiento sin resolver una necesidad actual | No modificar NextZXOS; usar su punto de extensión existente. |
+| Standard driver + own API | An explicit contract for version, errors, binary blocks and resources | Primary interface. |
+| Driver with streams | Convenient for channel-oriented BASIC clients; needs open, close and byte-by-byte semantics defined | A future extension of the same implementation. |
+| Extending/modifying the OS | Would add maintenance and coupling without solving a current need | Do not modify NextZXOS; use its existing extension point. |
 
-La elección es de diseño: la API permite representar escritura parcial, capacidad y fallo sin convertir MIDI en texto. El parser de archivos y el reloj son responsabilidad del cliente. Un stream futuro delegaría en el transporte existente, sin convertirse en otro secuenciador ni cambiar la ABI primaria. No confundir canales BASIC con streaming de disco.
+The choice is one of design: the API can express a partial write, capacity and failure without turning MIDI into text. The file parser and the clock are the client's responsibility. A future stream would delegate to the existing transport, without becoming another sequencer or changing the primary ABI. BASIC channels must not be confused with disk streaming.
 
-## 3. Organización propuesta
+## 3. Proposed layout
 
-La estructura se crea por incrementos, sólo cuando existe implementación o una
-prueba concreta.
+The structure is created in steps, only when there is an implementation or a
+concrete test.
 
-| Ruta prevista | Contenido / frontera |
+| Planned path | Contents / boundary |
 | --- | --- |
-| `src/driver/` | Entrada, despacho API, estado, instalación/relocación; genera GOLEM.DRV. |
-| `src/transport/` | UART del Pi, configuración, FIFO y errores; enlazado en driver y diagnóstico. |
-| `src/audio/` | Configuración/restauración del receptor I²S; no procesamiento PCM en Z80. |
-| `src/dot/` | CLI, archivos, diagnóstico, cancelación y limpieza; genera comando MT32. |
-| `src/midi/` | Parser SMF, estado por pista, merge y scheduler; propiedad de `.MT32`. |
-| `include/` | ABI publicada, constantes y descripciones de estructuras. |
-| `config/` | Perfiles documentados por versión de MT32-Pi y core; sin ROMs. |
-| `tools/` | Generadores de fixtures originales y comparación de trazas. |
-| `tests/unit/`, `tests/integration/`, `tests/hardware/` | Casos de parser, ABI/transporte y procedimientos físicos. |
-| `tests/fixtures/` | MIDI sintético pequeño y expectativas de bytes/tiempos. |
+| `src/driver/` | Entry, API dispatch, state, installation/relocation; builds GOLEM.DRV. |
+| `src/transport/` | The Pi's UART, configuration, FIFO and errors; linked into the driver and the diagnostics. |
+| `src/audio/` | Configuring/restoring the I²S receiver; no PCM processing on the Z80. |
+| `src/dot/` | CLI, files, diagnostics, cancelling and clean-up; builds the MT32 command. |
+| `src/midi/` | SMF parser, per-track state, merging and scheduler; owned by `.MT32`. |
+| `include/` | Published ABI, constants and structure descriptions. |
+| `config/` | Profiles documented per MT32-Pi version and core; no ROMs. |
+| `tools/` | Generators of original fixtures and trace comparison. |
+| `tests/unit/`, `tests/integration/`, `tests/hardware/` | Parser, ABI/transport cases and physical procedures. |
+| `tests/fixtures/` | Small synthetic MIDI and the expected bytes/times. |
 
-Estado actual (#13, #76): el código de `.GOLEM` está en `src/dot/golem_cli.s`
-(constantes, entrada, salida y errores) y en módulos incluidos desde
-`src/dot/golem/`, en este orden: `cli.s`, `memory.s`, `reader.s`, `smf.s`, `scheduler.s`, `events.s`,
-`golem_client.s`, `transport.s` y `data.s`. El orden de inclusión forma parte de
-la disposición del binario. `src/midi/`, `src/transport/` y `src/audio/` todavía
-no existen. La configuración I²S la hace el driver (`$A2`, #6). Las palabras clave se comparan con `match_word` contra la
-tabla `kw_*`/`text_*` de `data.s`. `src/dot/golem.s`, `mt32.s` y `gm.s` sólo
-fijan `CLI_ENGINE` (0, 1, 2) e incluyen `golem_cli.s`: `.MT32` y `.GM` piden el
-motor a un Golem antes de `play` y `note` (`select_engine` en
+Current state (#13, #76): the `.GOLEM` code is in `src/dot/golem_cli.s`
+(constants, entry, exit and errors) and in modules included from
+`src/dot/golem/`, in this order: `cli.s`, `memory.s`, `reader.s`, `smf.s`,
+`scheduler.s`, `events.s`, `golem_client.s`, `transport.s` and `data.s`. The
+order of inclusion is part of the binary's layout. `src/midi/`,
+`src/transport/` and `src/audio/` do not exist yet. The I²S configuration is
+done by the driver (`$A2`, #6). Keywords are compared with `match_word`
+against the `kw_*`/`text_*` table in `data.s`. `src/dot/golem.s`, `mt32.s` and
+`gm.s` only set `CLI_ENGINE` (0, 1, 2) and include `golem_cli.s`: `.MT32` and
+`.GM` ask a Golem for the engine before `play` and `note` (`select_engine` in
 `golem_client.s`).
-| `docs/` | Contratos, cableado, decisiones y resultados medidos. |
-| `dist/` | Paquete generado para SD, creado en M7. |
+| `docs/` | Contracts, wiring, decisions and measured results. |
+| `dist/` | Package generated for the SD card, created in M7. |
 
-El arranque de M2 usa SNasm 3.4.0.0 incluido con NextBuild 10; el diagnóstico
-usa ZX Basic 1.18.7-nb9 y el host, Python 3.13 incluido con NextBuild. CI y las
-versiones mínimas soportadas se fijarán después de la prueba NextZXOS.
+M2's start used SNasm 3.4.0.0, included with NextBuild 10; the diagnostics use
+ZX Basic 1.18.7-nb9 and the host Python 3.13, included with NextBuild. CI and
+the minimum supported versions will be fixed after the NextZXOS test.
 
-## 4. GOLEM.DRV y API experimental
+## 4. GOLEM.DRV and the experimental API
 
-El driver posee UART/audio mientras hay una sesión adquirida. `.MT32` adquiere al inicio y libera por una única ruta de salida. No habrá clientes simultáneos inicialmente. Conflictos con otras utilidades del Accelerator se documentarán: no existe arbitraje automático con programas que escriben los puertos directamente.
+The driver owns the UART/audio while a session is acquired. `.MT32` acquires at the start and releases through a single exit path. There will be no simultaneous clients at first. Conflicts with other Accelerator utilities will be documented: there is no automatic arbitration with programs that write the ports directly.
 
-La ABI experimental 0.2 asigna provisionalmente funciones 0–6 y el ID de
-desarrollo `$2D`; no son valores estables ni una reserva oficial. El contrato
-exacto está en [driver-api.md](driver-api.md).
+The experimental ABI 0.2 assigns functions 0–6 provisionally and the
+development ID `$2D`; they are neither stable values nor an official
+reservation. The exact contract is in [driver-api.md](driver-api.md).
 
-| Operación | Contrato propuesto |
+| Operation | Proposed contract |
 | --- | --- |
-| QUERY | Firma MT32-NEXT, versión mayor/menor, capacidades y límites; sin tocar hardware. |
-| ACQUIRE | Rechazar uso concurrente; guardar estado accesible y aplicar perfil validado. |
-| WRITE | Buffer y longitud; aceptar un prefijo acotado y devolver exactamente cuántos bytes se aceptaron. |
-| STATUS | Estado local, capacidad TX y errores detectados; no equivale a presencia confirmada de la Pi. |
-| DRAIN_STATUS | Consultar progreso del TX sin esperar dentro del driver. |
-| RELEASE | Cerrar sesión/restaurar configuración posible y dejar estado definido. |
-| READ | Consumir un prefijo RX ya disponible, con límite fijo y sin espera. |
+| QUERY | MT32-NEXT signature, major/minor version, capabilities and limits; without touching the hardware. |
+| ACQUIRE | Refuse concurrent use; save the accessible state and apply the validated profile. |
+| WRITE | Buffer and length; take a bounded prefix and return exactly how many bytes were taken. |
+| STATUS | Local state, TX capacity and errors detected; does not amount to a confirmed presence of the Pi. |
+| DRAIN_STATUS | Query TX progress without waiting inside the driver. |
+| RELEASE | Close the session/restore the configuration where possible and leave a defined state. |
+| READ | Take a prefix already available in RX, with a fixed limit and no waiting. |
 
-WRITE no retiene punteros del cliente tras retornar. Si no hay capacidad devuelve cero progreso/ocupado; el cliente conserva el sufijo pendiente. Nunca reenvía el bloque entero después de una escritura parcial. Buffers en memoria visible durante la llamada; comprobar longitud, final y cruces de bancos antes de aceptarlos. En `M_DRVAPI`, los comandos punto proporcionan ese puntero mediante `HL`, mientras que los programas estándar/NEX lo proporcionan mediante `IX`; NextZXOS normaliza ambos y el driver lo recibe en `HL`.
+WRITE keeps no client pointers after returning. If there is no room it returns zero progress/busy; the client keeps the pending part. It never sends the whole block again after a partial write. Buffers must be in memory visible during the call; check length, end and bank crossings before accepting them. In `M_DRVAPI`, dot commands give that pointer in `HL`, while standard/NEX programs give it in `IX`; NextZXOS normalises both and the driver gets it in `HL`.
 
-La tabla oficial [DriverIDs.txt](https://gitlab.com/thesmog358/tbblue/-/blob/master/docs/nextzxos/DriverIDs.txt)
-no contiene todavía una clase MIDI y pide solicitar nuevos IDs a su mantenedor.
-Por eso QUERY devuelve la firma `MT`, que permite distinguir una colisión durante
-el desarrollo, y el ID no se congelará hasta realizar esa coordinación.
+The official table [DriverIDs.txt](https://gitlab.com/thesmog358/tbblue/-/blob/master/docs/nextzxos/DriverIDs.txt)
+does not have a MIDI class yet and asks for new IDs to be requested from its
+maintainer. That is why QUERY returns the signature `MT`, which lets a
+collision be told apart during development, and the ID will not be frozen
+until that coordination is done.
 
-Sin IM1 propio ni cola de secuenciación en la primera versión. Usar capacidad TX disponible, límite fijo por llamada y retorno inmediato; nunca esperar a que termine un SysEx. En CSpect, 32 muestras por ruta a 3,5/7/14/28 MHz y 50/60 Hz acotaron `WRITE` de 16 bytes; el peor límite observado por velocidad fue <1,603/0,834/0,513/0,321 ms y, con FIFO llena, <1,154/0,385/0,193/0,193 ms. Repetir en hardware. El cliente realiza timeouts y reintentos. No confundir FIFO vacía con último bit ya transmitido: verificarlo para el core elegido antes de desconectar/restaurar UART.
+No IM1 of its own and no sequencing queue in the first version. Use the TX capacity available, a fixed limit per call and an immediate return; never wait for a SysEx to finish. In CSpect, 32 samples per path at 3.5/7/14/28 MHz and 50/60 Hz bounded a 16-byte `WRITE`; the worst bound seen per speed was <1.603/0.834/0.513/0.321 ms and, with the FIFO full, <1.154/0.385/0.193/0.193 ms. Repeat on hardware. The client does time-outs and retries. An empty FIFO must not be confused with the last bit already sent: check it for the chosen core before disconnecting/restoring the UART.
 
-Presupuesto inicial: intentar mantener entrada y estado mínimos en el residente; medir el tamaño real. Si no cabe, asignar banco explícitamente y documentar coste, sin suponer que toda la implementación cabrá. Cualquier cambio de MMU debe revertirse. Configuración no legible/restaurable requiere política explícita y estado final documentado.
+Initial budget: try to keep the entry and the minimal state in the resident part; measure the real size. If it does not fit, allocate a bank explicitly and document the cost, without assuming that the whole implementation will fit. Any MMU change must be undone. Configuration that cannot be read or restored needs an explicit policy and a documented final state.
 
-## 5. UART Next ↔ Pi
+## 5. Next ↔ Pi UART
 
-Protocolo musical: bytes MIDI estándar, sin cabecera de golem-next ni RPC
-añadido. Para administración, el fork Golem de mt32-pi añade un SysEx `$7D`
-versionado con transacción y respuestas `ACCEPTED/READY/ERROR/STATUS`, descrito
-en [mt32-pi-control.md](mt32-pi-control.md). El driver sólo mueve esos bytes en
-ambos sentidos; no reconoce el protocolo ni convierte FIFO vacía en ACK.
+Music protocol: standard MIDI bytes, with no golem-next header or added RPC.
+For administration, the Golem fork of mt32-pi adds a versioned `$7D` SysEx
+with a transaction and `ACCEPTED/READY/ERROR/STATUS` replies, described in
+[mt32-pi-control.md](mt32-pi-control.md). The driver only moves those bytes
+both ways; it does not know the protocol, and it does not turn an empty FIFO
+into an ACK.
 
-Perfil inicial a probar: 31250 baud, 8N1, sin RTS/CTS. En este perfil cada byte ocupa diez bits, unos 320 microsegundos: el máximo teórico es 3125 bytes/s. El secuenciador debe reconocer la saturación y reportar retrasos; no descartar bytes silenciosamente. Velocidades superiores requerirán perfil coincidente y mediciones.
+Initial profile to test: 31250 baud, 8N1, no RTS/CTS. In this profile each byte takes ten bits, about 320 microseconds: the theoretical maximum is 3125 bytes/s. The sequencer must recognise saturation and report delays; it must not drop bytes silently. Higher speeds will need a matching profile and measurements.
 
-Según [ports.txt oficial](https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA/-/raw/master/cores/zxnext/ports.txt), los UART comparten puertos: $153B selecciona Pi con bit 6, $133B transmite/consulta estado, $143B recibe/configura divisor y $163B configura trama. El divisor depende del reloj de sistema, no simplemente del turbo Z80. La revisión consultada describe FIFO TX de 64 bytes y RX de 512: contrastar con el core instalado.
+According to the [official ports.txt](https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA/-/raw/master/cores/zxnext/ports.txt), the UARTs share ports: $153B selects the Pi with bit 6, $133B transmits/reads status, $143B receives/sets the divisor and $163B sets the frame. The divisor depends on the system clock, not simply on the Z80 turbo. The revision consulted describes a 64-byte TX FIFO and a 512-byte RX one: check against the installed core.
 
-El transporte preservará selección previa cuando corresponda y no configurará
-el UART ESP por accidente. RX es opcional para música y obligatorio sólo para
-operaciones administrativas confirmadas. Los SysEx conservarán orden y límites;
-la fragmentación interna del buffer no añade F0/F7 artificiales.
+The transport will keep the earlier selection where appropriate and will not
+configure the ESP UART by accident. RX is optional for music and required only
+for confirmed administrative operations. SysEx messages keep their order and
+limits; the buffer's internal fragmentation adds no artificial F0/F7.
 
-## 6. Cable externo y retorno I²S
+## 6. External cable and the I²S return
 
-**Aislar 5V y 3V3 en todos los conductores entre ambas placas; alimentar Next y Pi por separado y unir GND.** No usar las alimentaciones del Accelerator para la Pi externa. Una señal GPIO de 3,3 V es distinta de la línea de alimentación 3V3 que se deja desconectada.
+**Isolate 5V and 3V3 on every conductor between the two boards; power the Next and the Pi separately and join GND.** Do not use the Accelerator's supplies for the external Pi. A 3.3 V GPIO signal is not the same as the 3V3 supply line that is left disconnected.
 
-Mapa lógico propuesto, con números físicos exclusivamente del conector estándar de 40 pines de la Pi; **no trasladarlos a la posición física del Next sin verificar su esquema/orientación**:
+Proposed logical map, with physical numbers of the Pi's standard 40-pin header only; **do not carry them over to the physical position on the Next without checking its schematic/orientation**:
 
-| Señal | Pi BCM / pin físico | Dirección propuesta |
+| Signal | Pi BCM / physical pin | Proposed direction |
 | --- | --- | --- |
-| UART RX de Pi | GPIO15 / 10 | Next TX → Pi RX |
-| UART TX de Pi, opcional | GPIO14 / 8 | Pi TX → Next RX |
+| Pi UART RX | GPIO15 / 10 | Next TX → Pi RX |
+| Pi UART TX, optional | GPIO14 / 8 | Pi TX → Next RX |
 | PCM_CLK / BCLK | GPIO18 / 12 | Pi → Next |
 | PCM_FS / LRCLK | GPIO19 / 35 | Pi → Next |
 | PCM_DOUT | GPIO21 / 40 | Pi → Next, audio |
-| PCM_DIN | GPIO20 / 38 | Sin conectar en esta propuesta unidireccional |
-| Masa | GND, por ejemplo pin 6 | Común |
-| Alimentación 5V | Pines 2 y 4 | Aislados, no conectar |
-| Alimentación 3V3 | Pines 1 y 17 | Aislados, no conectar |
+| PCM_DIN | GPIO20 / 38 | Not connected in this one-way proposal |
+| Ground | GND, pin 6 for example | Common |
+| 5V supply | Pins 2 and 4 | Isolated, do not connect |
+| 3V3 supply | Pins 1 and 17 | Isolated, do not connect |
 
-Referencias: [hardware Raspberry Pi](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html), [entrada GPIO MIDI de MT32-Pi](https://github.com/dwhinham/mt32-pi/wiki/GPIO-MIDI-interface). UART/I²S son funciones estándar del GPIO, no señales exclusivas de una Pi Zero. Esto no demuestra compatibilidad eléctrica/temporal de cualquier modelo con el Next.
+References: [Raspberry Pi hardware](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html), [MT32-Pi GPIO MIDI input](https://github.com/dwhinham/mt32-pi/wiki/GPIO-MIDI-interface). UART/I²S are standard GPIO functions, not signals exclusive to a Pi Zero. This does not prove the electrical/timing compatibility of every model with the Next.
 
-Antes de alimentar: identificar pin 1 y ambas caras de conectores; medir continuidad señal a señal, GND común y ausencia de conexión entre raíles. Usar cable corto y comprobar integridad; documentar su longitud. No conectar en caliente ni dejar señales activas hacia una placa apagada sin estudiar protección contra alimentación parásita. No es un enlace RS-232 ni una entrada MIDI DIN directa.
+Before powering up: identify pin 1 and both sides of the connectors; check continuity signal by signal, the common GND and that no supply rails are connected. Use a short cable and check it is sound; record its length. Do not connect live, and do not leave signals driving a board that is off without studying protection against back-powering. It is not an RS-232 link or a direct MIDI DIN input.
 
-El [listado oficial de registros](https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA/-/raw/master/cores/zxnext/nextreg.txt) define $A0 bit 5 para UART y bit 4=1 para comunicación con Pi. En $A2, bits 7:6=11 seleccionan estéreo y bit 4=1 recibe PCM_DOUT de la Pi. Deben respetarse bits reservados de la revisión objetivo, incluidos los cambios históricos relativos al reloj. No fijar un literal de registro sin verificar el core.
+The [official register list](https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA/-/raw/master/cores/zxnext/nextreg.txt) defines $A0 bit 5 for the UART and bit 4=1 for communication with the Pi. In $A2, bits 7:6=11 select stereo and bit 4=1 receives PCM_DOUT from the Pi. The reserved bits of the target revision must be respected, including the historical changes about the clock. Do not fix a register literal without checking the core.
 
-Decisión (#6): `ACQUIRE` del driver guarda NextReg `$A2`, escribe `$D2` y `RELEASE` lo restaura. `$D2` es el valor validado en hardware con mt32-pi el 2026-10-05 (bits 7:6 y 4 como arriba; el bit 1 queda tal como se validó y está pendiente de contrastar con el `nextreg.txt` del core instalado).
+Decision (#6): the driver's `ACQUIRE` saves NextReg `$A2`, writes `$D2`, and `RELEASE` restores it. `$D2` is the value validated on hardware with mt32-pi on 2026-10-05 (bits 7:6 and 4 as above; bit 1 stays as validated, still to be checked against the installed core's `nextreg.txt`).
 
-Configuración candidata para **fusionar con el archivo de la versión instalada**, no reemplazo completo:
+Candidate configuration to **merge into the file of the installed version**, not a full replacement:
 
 ```ini
 [midi]
@@ -158,219 +163,220 @@ output_device = i2s
 sample_rate = 48000
 ```
 
-Las opciones se contrastaron con [mt32-pi.cfg](https://github.com/dwhinham/mt32-pi/blob/main/sdcard/mt32-pi.cfg) y [salida I²S](https://github.com/dwhinham/mt32-pi/wiki/I%C2%B2S-DACs). Seleccionar síntesis MT-32 y entrada GPIO en la versión instalada, evitando que un dispositivo USB cambie la entrada. Mantener los restantes ajustes del perfil upstream hasta medir.
+The options were checked against [mt32-pi.cfg](https://github.com/dwhinham/mt32-pi/blob/main/sdcard/mt32-pi.cfg) and [I²S output](https://github.com/dwhinham/mt32-pi/wiki/I%C2%B2S-DACs). Select MT-32 synthesis and the GPIO input in the installed version, so that a USB device does not change the input. Keep the rest of the upstream profile's settings until measured.
 
-Hipótesis M1: Pi proporciona reloj y datos; Next recibe y mezcla. Medir frecuencia BCLK/LRCLK, anchura de palabra/slot, polaridad/alineación y canales; 48 kHz es un punto de partida, no una combinación validada. El Next no envía audio a la Pi ni requiere DAC externo para este retorno. Registrar latencia y distorsión. Si falla, mantener M1 abierto y revisar configuración antes de avanzar.
+M1 hypothesis: the Pi provides clock and data; the Next receives and mixes. Measure the BCLK/LRCLK frequency, word/slot width, polarity/alignment and channels; 48 kHz is a starting point, not a validated combination. The Next sends no audio to the Pi and needs no external DAC for this return. Record latency and distortion. If it fails, keep M1 open and review the configuration before going on.
 
-## 7. `.MT32` y reproductor
+## 7. `.MT32` and the player
 
-El comando coordina archivos, memoria, UI, reloj, transporte y salida limpia. Separar lector SMF de scheduler mediante eventos normalizados: tiempo absoluto, pista, orden original, tipo, longitud y datos o referencia a payload. El driver sólo ve bytes MIDI preparados.
+The command coordinates files, memory, UI, clock, transport and a clean exit. The SMF reader is kept apart from the scheduler through normalised events: absolute time, track, original order, type, length and data or a reference to the payload. The driver only sees MIDI bytes ready to go.
 
-Diseño inicial para [SMF](https://midi.org/standard-midi-files-specification):
+Initial design for [SMF](https://midi.org/standard-midi-files-specification):
 
-- Validar MThd/MTrk, tamaños, límites de archivo y VLQ. Soportar formatos 0/1 con PPQN positivo. Rechazar SMF 2 y SMPTE con error claro.
-- Tiempo inicial 500000 microsegundos por negra; cambios de tempo desde eventos de tempo. Conservar resto en `delta_ticks * tempo / PPQN`, con aritmética suficientemente ancha y detección de overflow.
-- Cursor, tick absoluto y running status independientes por pista. Ordenar por tick y desempatar por índice de pista y orden del archivo. Cambios de tempo afectan al intervalo siguiente; documentar cómo se resuelven varios en el mismo tick.
-- Restaurar status explícito al producir cada mensaje de canal para que la fusión de pistas no mezcle estados implícitos. Aplicar las reglas SMF de cancelación de running status en meta/SysEx y probarlas.
-- Note On/Off, presión, Control Change, Program Change y Pitch Bend; longitudes exactas. No enviar metaeventos ni bytes estructurales SMF al cable.
-- Distinguir F0, continuación F7 y escape F7 de SMF; conservar el payload y evitar introducir delimitadores que no existen. Mantener estado de SysEx abierto y detectar truncamientos.
+- Validate MThd/MTrk, sizes, file limits and VLQs. Support formats 0/1 with a positive PPQN. Refuse SMF 2 and SMPTE with a clear error.
+- Initial tempo 500000 microseconds per quarter note; tempo changes from tempo events. Keep the remainder of `delta_ticks * tempo / PPQN`, with wide enough arithmetic and overflow detection.
+- Cursor, absolute tick and running status independent per track. Sort by tick and break ties by track index and order in the file. Tempo changes affect the following interval; document how several in the same tick are resolved.
+- Restore an explicit status when producing each channel message, so that merging tracks does not mix implicit states. Apply the SMF rules that cancel running status on meta/SysEx events, and test them.
+- Note On/Off, pressure, Control Change, Program Change and Pitch Bend; exact lengths. Do not send meta events or SMF structural bytes to the cable.
+- Tell apart F0, F7 continuation and SMF's F7 escape; keep the payload and avoid adding delimiters that do not exist. Keep the state of an open SysEx and detect truncation.
 
-La primera estrategia de memoria será cargar un archivo que quepa en bancos asignados y recorrerlo por cursores de pista, evitando lectura SD en el instante de cada evento. M4 debe medir y publicar tamaño máximo, número de pistas y uso de RAM. Archivos excesivos se rechazan antes de reproducir. Streaming de archivos mayores sería posterior, con prelectura y mediciones específicas.
+The first memory strategy is to load a file that fits in allocated banks and walk it with track cursors, avoiding SD reads at the moment of each event. M4 must measure and publish the maximum size, number of tracks and RAM use. Files that are too big are refused before playing. Streaming larger files would come later, with read-ahead and specific measurements.
 
-La primera implementación asignaba cuatro bancos de 8 KiB para el archivo y lo
-mapeaba entero en `$8000-$FFFF`, con un límite de 32767 bytes. Desde el 5 de
-octubre de 2026 (#14) el archivo se lee entero en tantos bancos de 8 KiB como
-necesite, pedidos de uno en uno a `IDE_BANK` (hasta 128: 1048575 bytes). Las
-posiciones del archivo son de 24 bits y `src/dot/golem/reader.s` lee byte a byte:
-el banco que contiene la posición se mapea en el MMU 7 (`$E000-$FFFF`) sólo
-cuando cambia. Al empezar cada evento, y tras cada llamada al driver, se vuelve
-a mapear, porque una llamada al sistema puede haber cambiado el MMU 7. Así no se
-lee la SD durante la reproducción, a costa de memoria y de tiempo de carga: un MIDI de 646 KB ocupa
-79 bancos, más el de trabajo. Si faltan bancos, `play` falla con «faltan bancos de memoria» y
-libera los que ya tenía. Se conservan y restauran los MMU 4–7 y se admiten 24
-pistas.
+The first implementation allocated four 8 KiB banks for the file and mapped
+it whole at `$8000-$FFFF`, with a limit of 32767 bytes. Since 5 October 2026
+(#14) the file is read whole into as many 8 KiB banks as it needs, asked for
+one at a time from `IDE_BANK` (up to 128: 1048575 bytes). File positions are
+24-bit and `src/dot/golem/reader.s` reads byte by byte: the bank that holds
+the position is mapped in MMU 7 (`$E000-$FFFF`) only when it changes. At the
+start of each event, and after each call to the driver, it is mapped again,
+because a system call may have changed MMU 7. So the SD card is not read
+during playback, at the cost of memory and loading time: a 646 KB MIDI file
+takes 79 banks, plus the work bank. If there are not enough banks, `play`
+fails with “not enough memory banks” and frees those it already had. MMU 4–7
+are kept and restored, and 24 tracks are allowed.
 
-Desde #57, `play` corre entero a 28 MHz (carga incluida) y la salida común
-restaura la velocidad del llamador. A 3,5 MHz el lector byte a byte y las
-llamadas de 16 bytes al driver no daban para tener el UART ocupado: la
-introducción de KQ5 (73 SysEx, 18584 bytes) salía a unos 2500 bytes/s en vez de
-3125. Además, el tiempo que el scheduler pasa esperando al UART (contado en
-líneas raster en `elapsed_lines`) era de 16 bits y se saturaba a los 4,2 s, y
-pagar esa deuda línea a línea iba más lento que el tiempo real a 3,5 MHz. Ahora
-el contador es de 24 bits y la validación de un SysEx largo cuenta líneas cada
-16 bytes, para que ningún cuadro entero pase sin verse. En el Next, la primera
-nota de KQ5 sonaba 14,6 s después de cargar en lugar de 7,2. En el arnés con un
-UART limitado a 3125 bytes/s, 73 SysEx de 254 bytes en el tick 0 y una nota a
-los 7,2 s: la nota salía a los 9,0 s antes de #14, a los 10,2 s con #14 y
-ahora a los 7,26 s, igual que sin SysEx. El
+Since #57, `play` runs entirely at 28 MHz (loading included) and the common
+exit restores the caller's speed. At 3.5 MHz the byte-by-byte reader and the
+16-byte driver calls could not keep the UART busy: KQ5's introduction (73
+SysEx messages, 18584 bytes) went out at about 2500 bytes/s instead of 3125.
+Also, the time the scheduler spends waiting for the UART (counted in raster
+lines in `elapsed_lines`) was 16-bit and saturated at 4.2 s, and paying that
+debt line by line went slower than real time at 3.5 MHz. Now the counter is
+24-bit and validating a long SysEx counts lines every 16 bytes, so that no
+whole frame goes by unseen. On the Next, KQ5's first note sounded 14.6 s
+after loading instead of 7.2. In the harness with a UART limited to 3125
+bytes/s, 73 SysEx messages of 254 bytes at tick 0 and a note at 7.2 s: the
+note came out at 9.0 s before #14, at 10.2 s with #14 and now at 7.26 s, the
+same as without SysEx. The
 
-comando se carga por debajo de `$4000`. Desde el 4 de octubre de 2026 (#2), todos
-los subcomandos reservan además un banco de trabajo propio y lo mapean en el
-MMU 3 mientras se ejecutan. En él están el buffer de E/S visible en `$6000` y la
-pila local en `$7FF0`. Antes ambos estaban en el banco 5, donde NextZXOS guarda
-el programa BASIC y sus variables, que quedaban corrompidos. La línea de comandos
-se analiza antes de mapear el banco, porque también puede estar en
-`$6000-$7FFF`. Al salir se vuelve a la pila del llamador antes de restaurar el
-MMU 3 y liberar el banco. Estos límites se comprueban antes de adquirir el
-driver.
+command is loaded below `$4000`. Since 4 October 2026 (#2), all the
+subcommands also reserve a work bank of their own and map it in MMU 3 while
+they run. It holds the I/O buffer, visible at `$6000`, and the local stack at
+`$7FF0`. Before, both were in bank 5, where NextZXOS keeps the BASIC program
+and its variables, which got corrupted. The command line is parsed before the
+bank is mapped, because it may also be at `$6000-$7FFF`. On exit the caller's
+stack comes back before MMU 3 is restored and the bank freed. These limits are
+checked before acquiring the driver.
 
-El scheduler acumula microsegundos con resto exacto y observa los NextRegs
-`$1E/$1F`, contador raster de sólo lectura. Lee NextReg `$05` al inicio y
-selecciona 50 o 60 Hz sin depender del manejador de interrupciones ni ocupar un
-CTC. La unidad musical es 1 ms: a 50 Hz reparte las 312 líneas de cada cuadro
-entre veinte pasos de 15/16 líneas; a 60 Hz reparte 786 líneas de tres cuadros
-entre cincuenta pasos de 15/16 líneas. Ambas secuencias suman exactamente su
-periodo y no acumulan deriva entera. El modo queda fijado al iniciar la
-reproducción; no se admite cambiar 50/60 Hz durante una canción. Preservar los
-eventos incluso al llegar tarde, contar retrasos y permitir cancelar; no
-comprimir automáticamente pausas de SysEx.
+The scheduler accumulates microseconds with an exact remainder and watches
+NextRegs `$1E/$1F`, the read-only raster counter. It reads NextReg `$05` at
+the start and selects 50 or 60 Hz without depending on the interrupt handler
+or taking a CTC. The musical unit is 1 ms: at 50 Hz it shares each frame's
+312 lines among twenty steps of 15/16 lines; at 60 Hz it shares 786 lines of
+three frames among fifty steps of 15/16 lines. Both sequences add up exactly
+to their period and accumulate no integer drift. The mode is fixed when
+playback starts; changing 50/60 Hz during a song is not supported. Keep the
+events even when they arrive late, count delays and allow cancelling; do not
+compress SysEx gaps automatically.
 
-La primera versión cuantizaba al cuadro completo. En `MI_1.MID`, 1129 de 1546
-intervalos positivos entre notas menores de 20 ms colapsaban al mismo instante
-y la escucha reveló fluctuaciones. Un prototipo posterior intentó atender cada
-línea (~64 µs), pero a 3,5 MHz su propia contabilidad superaba ese presupuesto y
-`TESTTIM.MID` se ejecutó aproximadamente 5,38 veces más lento. Ambos diseños se
-descartaron. El paso de 1 ms conserva la resolución útil sin exigir una vuelta
-completa del scheduler por línea.
+The first version quantised to the whole frame. In `MI_1.MID`, 1129 of 1546
+positive intervals between notes under 20 ms collapsed to the same instant,
+and listening revealed fluctuations. A later prototype tried to serve every
+line (~64 µs), but at 3.5 MHz its own accounting exceeded that budget and
+`TESTTIM.MID` ran about 5.38 times too slow. Both designs were dropped. The
+1 ms step keeps the useful resolution without needing a full scheduler pass
+per line.
 
-Como referencia software, `TESTTIM.MID` fija eventos a 0,0, 0,5, 0,9 y 1,9 s e
-incluye cambios 500000→400000→500000 µs por negra. La matriz del paso de 1 ms
-pasó a 3,5/7/14/28 MHz tanto a 50 como a 60 Hz con tolerancia ±50 ms. A 50 Hz
-el error absoluto máximo observado fue 4 ms. A 60 Hz/3,5 MHz la llegada TCP
-mostró hasta 26 ms y separó mensajes del mismo tick; las repeticiones confirmaron
-que es un límite reproducible de este banco, que incluye planificación de
-CSpect, plugin, TCP y Windows. No se atribuye esa cifra al UART ni se presenta
-como jitter físico: M4 exige captura sobre la línea real.
+As a software reference, `TESTTIM.MID` places events at 0.0, 0.5, 0.9 and
+1.9 s and includes changes of 500000→400000→500000 µs per quarter note. The
+1 ms step matrix passed at 3.5/7/14/28 MHz both at 50 and at 60 Hz with a
+tolerance of ±50 ms. At 50 Hz the largest absolute error seen was 4 ms. At
+60 Hz/3.5 MHz the TCP arrival showed up to 26 ms and split messages of the
+same tick; repeats confirmed it is a reproducible limit of this bench, which
+includes the scheduling of CSpect, the plugin, TCP and Windows. That figure is
+not attributed to the UART nor presented as physical jitter: M4 requires a
+capture on the real line.
 
-Se evaluó usar el CTC del Next como reloj fino: su base es independiente del
-turbo, pero el core actual sólo expone cuatro canales, el canal 3 puede alimentar
-el reloj del joystick y la configuración de un canal no se puede leer para
-restaurarla. No se ocupará un CTC sin una reserva explícita. El prototipo raster
-50/60 Hz evita esa colisión y queda como implementación actual.
+Using the Next's CTC as a fine clock was evaluated: its base is independent
+of the turbo, but the current core only exposes four channels, channel 3 can
+feed the joystick clock, and a channel's configuration cannot be read back to
+restore it. No CTC will be taken without an explicit reservation. The 50/60 Hz
+raster prototype avoids that collision and stays as the current
+implementation.
 
-`.MT32 play` es un reproductor de validación en primer plano y puede ocupar el
-proceso durante toda la canción. No es la interfaz concurrente destinada a un
-juego. Antes de congelar M6 se extraerá un secuenciador cooperativo: una llamada
-`pump/update` con presupuesto acotado procesará sólo los eventos vencidos y
-devolverá inmediatamente el control. El driver seguirá limitado al transporte
-no bloqueante y no adquirirá parser, reloj ni cola autónoma.
+`.MT32 play` is a foreground validation player and can take the process for
+the whole song. It is not the concurrent interface meant for a game. Before
+M6 is frozen, a cooperative sequencer will be extracted: a `pump/update` call
+with a bounded budget will process only the events due and return control at
+once. The driver will stay limited to non-blocking transport and will not
+take on a parser, a clock or an autonomous queue.
 
-En fin/cancelación/error: resolver cualquier mensaje parcial según política documentada, enviar limpieza MIDI cuando sea posible, esperar fuera del driver con timeout, cerrar archivos, liberar bancos y sesión, restaurar estado y devolver error útil. Probar salida durante SysEx y fallo de transporte: la limpieza es de mejor esfuerzo si no puede transmitirse.
+On end/cancel/error: resolve any partial message by a documented policy, send a MIDI clean-up where possible, wait outside the driver with a time-out, close files, free banks and the session, restore the state and return a useful error. Test exiting during a SysEx and a transport failure: the clean-up is best effort if it cannot be sent.
 
-## 8. Fixtures, dumps y tests
+## 8. Fixtures, dumps and tests
 
-Utilidades propias producirán MIDI sintético y un oráculo legible de bytes y tiempos esperados. No copiar parser ni código de otros proyectos. Guardar fixtures pequeños en el repositorio; dumps comerciales, ROMs y capturas privadas quedan fuera.
+Our own utilities will produce synthetic MIDI and a readable oracle of the expected bytes and times. Do not copy a parser or code from other projects. Keep small fixtures in the repository; commercial dumps, ROMs and private captures stay out.
 
-| Nivel | Casos / evidencia |
+| Level | Cases / evidence |
 | --- | --- |
-| Parser | SMF0 mínimo; SMF1 con eventos simultáneos; tempo variable; running status por pista; F0/F7 segmentados; meta desconocido; End of Track. |
-| Negativos | Cabecera/chunk truncado, longitud fuera de archivo, VLQ inválido, status ausente, división cero/SMPTE, formato no soportado, exceso de pistas/memoria. |
-| Scheduler | Reloj simulado, cambios de tempo, resto fraccionario, empates, overflow, eventos densos, atraso y cancelación. |
-| Transporte/API | FIFO llena, cero progreso, aceptación parcial y orden exacto; ID ocupado/ausente; versión incompatible; preservación de registros/MMU y liberación. |
-| Hardware | UART capturado, audio estéreo, arranque frío, ausencia de Pi, SysEx largo y medición de jitter con versiones fijadas. |
+| Parser | Minimal SMF0; SMF1 with simultaneous events; variable tempo; running status per track; segmented F0/F7; unknown meta; End of Track. |
+| Negative | Truncated header/chunk, length beyond the file, invalid VLQ, missing status, zero division/SMPTE, unsupported format, too many tracks/too much memory. |
+| Scheduler | Simulated clock, tempo changes, fractional remainder, ties, overflow, dense events, lateness and cancelling. |
+| Transport/API | Full FIFO, zero progress, partial acceptance and exact order; ID taken/absent; incompatible version; register/MMU preservation and release. |
+| Hardware | Captured UART, stereo audio, cold start, no Pi, long SysEx and jitter measurement with fixed versions. |
 
-El procedimiento físico reproducible, la topología de sondas, el importador de
-CSV y la plantilla de evidencia están en
-[`tests/hardware/README.md`](../tests/hardware/README.md). El analizador lógico
-se conecta en paralelo y el PC queda fuera del camino funcional Next↔Golem.
+The reproducible physical procedure, the probe topology, the CSV importer and
+the evidence template are kept with the hardware tests. The logic analyser is
+connected in parallel and the PC stays out of the functional Next↔Golem path.
 
-Comparar salidas con expectativas escritas a mano para los casos mínimos, además de cualquier generador, para no validar el parser contra sí mismo. Un emulador sin UART/I²S de Pi no certifica la ruta física.
+Compare outputs with expectations written by hand for the minimal cases, besides any generator, so as not to validate the parser against itself. An emulator without the Pi's UART/I²S does not certify the physical path.
 
-El material local de Monkey Island ya está identificado: `MI_1.MID` es un SMF1
-MT-32 de 17 pistas y su ficha Quest Studios indica que utiliza los timbres de
-fábrica, sin banco de patches. La colección distingue la serie `MI_*.MID` para
-MT-32 de las conversiones General MIDI; `MIGM1.TXT` lo confirma expresamente
-para el tema de apertura. Por ello, ausencia de SysEx en `MI_1.MID` es correcta
-y M5 debe evaluar programas/timbres de fábrica, reproducción completa y final
-limpio, no exigir una carga de patches inexistente. `.SYX` sigue describiendo
-mensajes sin tiempos de canción y una captura cruda necesitaría marcas
-temporales; no forzar `.MT32 play` a adivinar esos formatos.
+The local Monkey Island material is already identified: `MI_1.MID` is an
+MT-32 SMF1 of 17 tracks, and its Quest Studios sheet says it uses the factory
+timbres, without a patch bank. The collection keeps the `MI_*.MID` series for
+the MT-32 apart from the General MIDI conversions; `MIGM1.TXT` says so
+explicitly for the opening theme. So the absence of SysEx in `MI_1.MID` is
+right, and M5 must check factory programs/timbres, complete playback and a
+clean end, not demand a patch load that does not exist. `.SYX` still
+describes messages without song timing, and a raw capture would need
+timestamps; do not force `.MT32 play` to guess those formats.
 
-## 9. Estado de implementación
+## 9. Implementation status
 
-El diagnóstico software, `GOLEM.DRV`, `.MT32` y `.GOLEM` existen. El driver se
-instala y su ABI se ejercita con clientes separados bajo NextZXOS en CSpect. El
-reproductor ha ejecutado fixtures SMF0/1 y archivos reales; SysEx F0/F7,
-cancelación con limpieza, casos SMF negativos e informes de error están
-validados. La duración de llamada y la preservación de estado están medidas en
-CSpect, y el reloj raster de 1 ms cumple en 3,5/7/14/28 MHz y 50/60 Hz.
+The software diagnostics, `GOLEM.DRV`, `.MT32` and `.GOLEM` exist. The driver
+installs and its ABI is exercised with separate clients under NextZXOS in
+CSpect. The player has run SMF0/1 fixtures and real files; F0/F7 SysEx,
+cancelling with clean-up, negative SMF cases and error reports are validated.
+The call duration and state preservation are measured in CSpect, and the 1 ms
+raster clock holds at 3.5/7/14/28 MHz and 50/60 Hz.
 
-El 2026-10-05 el sistema sonó por primera vez en hardware real con una Pi 3:
-UART, I²S y la mezcla del Next funcionan. M1 sigue abierto hasta tener capturas
-de reloj y datos y mediciones; M4 necesita además la comparación temporal y el
-jitter en hardware. Las secciones siguientes describen el diseño y el historial
-del banco.
+On 2026-10-05 the system sounded for the first time on real hardware with a
+Pi 3: UART, I²S and the Next's mixing work. M1 stays open until there are
+captures and measurements of clock and data; M4 also needs the timing
+comparison and the jitter on hardware. The following sections describe the
+design and the history of the bench.
 
-## 10. Banco de integración software con CSpect y Munt
+## 10. Software integration bench with CSpect and Munt
 
-CSpect se utilizará como banco de integración previo y complementario a las pruebas físicas. El objetivo es ejecutar el mismo `GOLEM.DRV` y los mismos clientes NextZXOS que se usarán en el Next, observar el UART del Accelerator y entregar los bytes MIDI a Munt en el host. Este banco no modifica la arquitectura de producción ni introduce un protocolo nuevo en la Pi.
+CSpect is used as an integration bench before and alongside the physical tests. The aim is to run the same `GOLEM.DRV` and the same NextZXOS clients that will be used on the Next, watch the Accelerator's UART and hand the MIDI bytes to Munt on the host. This bench does not change the production architecture or introduce a new protocol on the Pi.
 
 ```text
-.MT32 / cliente de prueba en NextZXOS
+.MT32 / test client on NextZXOS
               ↓ M_DRVAPI
            GOLEM.DRV
-              ↓ UART Pi emulado por CSpect
-      plugin MT32NextUartBridge
-              ↓ TCP local 127.0.0.1:15320
- captura exacta / puente WinMM–MIDI
-              ↓ MIDI de Windows o libmt32emu
+              ↓ Pi UART emulated by CSpect
+      MT32NextUartBridge plugin
+              ↓ local TCP 127.0.0.1:15320
+ exact capture / WinMM–MIDI bridge
+              ↓ Windows MIDI or libmt32emu
              Munt
               ↓
-        audio del equipo anfitrión
+        host audio
 ```
 
-La prueba inicial descartó el camino de puerto COM virtual. Se implementó un
-plugin CSpect propio que posee los puertos UART Pi y expone un stream TCP local
-bidireccional. Esto evita instalar un controlador de kernel antiguo y conserva
-los 8 bits de MIDI y SysEx. Sólo un plugin debe poseer esos puertos; el
-`UARTReplacement.dll` oficial se deshabilita mientras se usa este banco.
+The first test ruled out the virtual COM port route. A CSpect plugin of our
+own was written that owns the Pi UART ports and exposes a two-way local TCP
+stream. This avoids installing an old kernel driver and keeps the 8 bits of
+MIDI and SysEx. Only one plugin may own those ports; the official
+`UARTReplacement.dll` is disabled while this bench is used.
 
-El host ofrece dos receptores: captura binaria con comparación automática y un
-puente WinMM hacia Munt. El parser soporta mensajes de canal, running status,
-System Common/Realtime y SysEx sin introducir delimitadores. La reproducción
-audible sigue siendo evidencia auxiliar; la traza binaria es el oráculo.
-El puente admite `--sysex pass|drop` para comparar la misma secuencia con y sin
-System Exclusive sin modificar el driver, el scheduler ni los eventos de canal.
+The host offers two receivers: a binary capture with automatic comparison and
+a WinMM bridge to Munt. The parser supports channel messages, running status,
+System Common/Realtime and SysEx without adding delimiters. Audible playback
+is supporting evidence; the binary trace is the oracle. The bridge takes
+`--sysex pass|drop` to compare the same sequence with and without System
+Exclusive without changing the driver, the scheduler or the channel events.
 
-Este banco permite probar instalación y ABI, selección del UART Pi, escrituras parciales, orden exacto de bytes, saturación simulada, parser y scheduler SMF, SysEx, cancelación y limpieza. No certifica pinout, niveles eléctricos, cableado, ritmo físico efectivo a 31250 baud, comportamiento temporal del FPGA real, BCLK/LRCLK/datos I²S, mezcla del Next, latencia de audio ni jitter físico. Por tanto, nunca cierra M1 ni sustituye sus capturas de hardware.
+This bench can test installation and ABI, selecting the Pi UART, partial writes, exact byte order, simulated saturation, the SMF parser and scheduler, SysEx, cancelling and clean-up. It does not certify the pinout, electrical levels, wiring, the effective physical pace at 31250 baud, the real FPGA's timing, I²S BCLK/LRCLK/data, the Next's mixing, audio latency or physical jitter. So it never closes M1 nor replaces its hardware captures.
 
-El 2026-10-01, con CSpect 3.1.4.0 y Munt, el diagnóstico produjo exactamente
-`91 3C 64 81 3C 00` y audio audible. Después, NextZXOS instaló el driver y el
-cliente `MTTEST` repitió la traza mediante `M_DRVAPI`; un marcador `F8` posterior
-a `.uninstall` confirmó que la secuencia continuó. La presión determinista del
-plugin validó escritura parcial y cero progreso sin alterar el orden. Las
-pruebas con clientes separados cubrieron ausencia, ID ocupado y errores de API.
-Las matrices de duración/estado del driver y `.MT32 note`/`status` están
-cubiertas en CSpect; sigue pendiente validar físicamente la fuente temporal.
-El primer fixture evitó `PAUSE`, que en un NEX entraba en ROM y bloqueaba la
-prueba; usa cruces de raster para avanzar 25 frames.
+On 2026-10-01, with CSpect 3.1.4.0 and Munt, the diagnostics produced exactly
+`91 3C 64 81 3C 00` and audible sound. Then NextZXOS installed the driver and
+the `MTTEST` client repeated the trace through `M_DRVAPI`; an `F8` marker after
+`.uninstall` confirmed that the sequence went on. The plugin's deterministic
+pressure validated partial writes and zero progress without changing the
+order. Tests with separate clients covered absence, an ID taken and API
+errors. The driver's duration/state matrices and `.MT32 note`/`status` are
+covered in CSpect; validating the time source physically is still pending.
+The first fixture avoided `PAUSE`, which in a NEX entered the ROM and blocked
+the test; it uses raster crossings to advance 25 frames.
 
-El mismo día, `.MT32 play TEST1.MID` fusionó dos pistas y produjo exactamente
-`C1 00 91 40 64 91 40 00`, seguido de All Notes Off en los 16 canales. Después
-reprodujo por Munt `MI_1.MID` (SMF1, 17 pistas, 29608 bytes) sin incorporar el
-archivo comercial al repositorio. Su ficha lo identifica como versión MT-32
-basada en timbres de fábrica y sin patch bank; los cero SysEx del inventario son
-por tanto esperados. La escucha confirma la ruta funcional; no sustituye la
-comparación temporal ni la prueba física.
+The same day, `.MT32 play TEST1.MID` merged two tracks and produced exactly
+`C1 00 91 40 64 91 40 00`, followed by All Notes Off on the 16 channels. Then
+it played `MI_1.MID` (SMF1, 17 tracks, 29608 bytes) through Munt without
+adding the commercial file to the repository. Its sheet identifies it as an
+MT-32 version based on factory timbres and without a patch bank; the zero
+SysEx in the inventory are therefore expected. Listening confirms the
+functional path; it does not replace the timing comparison or the physical
+test.
 
-También se capturó exactamente un SysEx de display dividido entre eventos SMF
-F0/F7, sin filtrar longitudes ni deltas al cable. Para cancelación se mantuvo
-activo un acorde de órgano de tres notas durante 10 segundos: SPACE produjo
-directamente All Notes Off en los 16 canales, antes de los Note Off previstos,
-y Munt cortó el sonido de forma inmediata.
+A display SysEx split across SMF F0/F7 events was also captured exactly,
+without leaking lengths or deltas to the cable. For cancelling, a three-note
+organ chord was held for 10 seconds: SPACE produced All Notes Off on the 16
+channels directly, before the planned Note Offs, and Munt cut the sound at
+once.
 
-El 2026-10-02, `TESTSAB.MID` proporcionó un control audible: dos notas de órgano
-idénticas y un DT1 Roland que cambia temporalmente `Key Shift`; con el filtro
-SysEx ambas sonaron iguales y con transmisión la segunda subió una octava. Como
-caso real adicional, un soundtrack local de King’s Quest V contenía 165 DT1 con
-checksums válidos. Un extracto local de 30 s, dentro del límite inicial de
-memoria, conservó 74 SysEx y produjo una diferencia instrumental inequívoca
-frente a la misma reproducción filtrada. El original de 646786 bytes exige
-streaming para reproducirse entero y no se incorpora al repositorio.
+On 2026-10-02, `TESTSAB.MID` gave an audible check: two identical organ notes
+and a Roland DT1 that temporarily changes `Key Shift`; with the SysEx filter
+both sounded the same, and with it sent the second went up an octave. As an
+extra real case, a local King's Quest V soundtrack had 165 DT1 messages with
+valid checksums. A local 30 s excerpt, within the initial memory limit, kept
+74 SysEx messages and produced an unmistakable instrumental difference against
+the same playback filtered. The 646786-byte original needs streaming to be
+played whole and is not added to the repository.
 
-La suite negativa rechaza formato 2, división SMPTE, longitud de pista truncada
-y VLQ de cinco bytes antes de adquirir el driver. Un `TEST0.MID` posterior
-produce la única traza de la suite, lo que demuestra retorno y ausencia de
-contaminación del transporte. Si un F0 queda abierto durante la reproducción,
-la salida de error emite F7 antes de All Notes Off; el caso se valida con
-`BADSYX.MID` y una comparación exacta de bytes.
+The negative suite refuses format 2, SMPTE division, a truncated track length
+and a five-byte VLQ before acquiring the driver. A following `TEST0.MID`
+produces the suite's only trace, which shows the return and that the
+transport is not contaminated. If an F0 is left open during playback, the
+error exit sends F7 before All Notes Off; the case is validated with
+`BADSYX.MID` and an exact byte comparison.

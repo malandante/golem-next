@@ -57,8 +57,7 @@ plug it into a TV or monitor.
 
 ## Developer documentation
 
-The specifications below are in Spanish for now; English versions are on the
-way.
+Each specification has a Spanish version in [docs/es](docs/es).
 
 - [Driver ABI](docs/driver-api.md) and its [changelog](ABI_CHANGELOG.md)
 - [Sound-parameter protocol](docs/sound-params.md) (`.GPARAM`, `gp_*`)
@@ -67,10 +66,8 @@ way.
   [its minimal architecture](docs/golem-architecture.md)
 - [Architecture and NextZXOS analysis](docs/architecture.md)
 - [MIDI through a joystick port](hardware/joystick-midi/README.md)
+- [Interactive music (GSEQ 1.1)](docs/m6-interactive.md)
 - [Licensing and third-party code](docs/licensing.md)
-- [CSpect → Munt test bench](tests/integration/cspect/README.md) ·
-  [hardware tests](tests/hardware/README.md) ·
-  [recordable Monkey Island demo](tests/demo/mi1/README.md)
 
 ## Building
 
