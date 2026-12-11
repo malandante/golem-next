@@ -58,6 +58,7 @@ measure_max:            dw 0
 measure_wraps:          db 0
 measure_speed:          db 0
 raster_previous:        dw 0
+sense_ms:               dw 0    ; ms since a byte went out (Active Sensing)
 elapsed_lines:          ds 3
 scheduler_active:       db 0
 tempo:                  ds 4

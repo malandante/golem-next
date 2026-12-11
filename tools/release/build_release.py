@@ -29,6 +29,11 @@ ZIP_DATE = (2026, 1, 1, 0, 0, 0)
 DOTS = ("GOLEM", "MT32", "GM", "OPL3", "GSQ", "MIDIMON", "GPARAM")
 SLOTS = ("4000", "6000", "8000", "A000", "C000", "E000")
 DOCS = {
+    "docs/quickstart.md": "docs/user/quickstart.md",
+    "docs/inicio-rapido.md": "docs/user/inicio-rapido.md",
+    "docs/img/ribbon-cable.jpg": "docs/user/img/ribbon-cable.jpg",
+    "docs/img/pi-case-no-room.jpg": "docs/user/img/pi-case-no-room.jpg",
+    "docs/img/pi-case-riser-no.jpg": "docs/user/img/pi-case-riser-no.jpg",
     "docs/guide.md": "docs/user/guide.md",
     "docs/programming.md": "docs/programming.md",
     "docs/guia.md": "docs/user/guia.md",
@@ -36,6 +41,12 @@ DOCS = {
     "docs/driver-api.md": "docs/driver-api.md",
     "docs/golem-protocol.md": "docs/mt32-pi-control.md",
     "docs/sound-params.md": "docs/sound-params.md",
+    "docs/interactive.md": "docs/m6-interactive.md",
+    "docs/es/gseq.md": "docs/es/m6-gseq.md",
+    "docs/es/driver-api.md": "docs/es/driver-api.md",
+    "docs/es/golem-protocol.md": "docs/es/mt32-pi-control.md",
+    "docs/es/sound-params.md": "docs/es/sound-params.md",
+    "docs/es/interactive.md": "docs/es/m6-interactive.md",
     "LICENSE": "LICENSE",
     "RELEASE_NOTES.md": "RELEASE_NOTES.md",
 }
@@ -48,11 +59,18 @@ LIB_SOURCES = {
     "lib/midiin.bas": "src/lib/midiin.bas",
     "lib/gparam.s": "src/lib/gparam.s",
     "lib/gparam.bas": "src/lib/gparam.bas",
+    "lib/golemdet.s": "src/lib/golemdet.s",
+    "lib/golemdet.bas": "src/lib/golemdet.bas",
+    "lib/z88dk/golemdet.h": "src/lib/z88dk/golemdet.h",
+    "lib/z88dk/golemdet.asm": "src/lib/z88dk/golemdet.asm",
     "examples/midimon.bas": "src/examples/midimon.bas",
+    "examples/golemchk.bas": "src/examples/golemchk.bas",
     "tools/gseq.py": "tools/host/gseq.py",
     "tools/golembank.py": "tools/host/golembank.py",
     "midi/DRY.MID": "src/midi/DRY.MID",
     "midi/EFFECTS.MID": "src/midi/EFFECTS.MID",
+    "midi/SUGARPLM.MID": "src/midi/SUGARPLM.MID",
+    "midi/INTERACT.MID": "src/midi/INTERACT.MID",
     "docs/guides/GOLEM.GDE": "src/guide/GOLEM.GDE",
 }
 
@@ -63,11 +81,15 @@ MIDI driver, commands and music library for the ZX Spectrum Next, for a
 Golem (Raspberry Pi with the Golem firmware, based on mt32-pi) or any MIDI
 synthesiser.
 
-Install (full guide: docs/guide.md, in Spanish docs/guia.md):
+Start here: docs/quickstart.md (in Spanish docs/inicio-rapido.md), from the
+cable to the first sound. Full guide: docs/guide.md (docs/guia.md).
+
+Install:
 
   nextzxos/GOLEM.DRV   -> c:/nextzxos/GOLEM.DRV
   dot/GOLEM, MT32, GM, OPL3 -> c:/dot/
   dot/GSQ, MIDIMON, GPARAM -> c:/dot/
+  apps/MT32ED.NEX      -> anywhere on the card (the MT-32 editor)
   docs/guides/GOLEM.GDE -> c:/docs/guides/   (help on the Next: .guide golem)
 
   .install "c:/nextzxos/GOLEM.DRV"
@@ -78,12 +100,19 @@ lib/    GSEQ library banks (GSEQ4000.BIN ... GSEQE000.BIN, one per slot),
         the ZX Basic binding gseq.bas and the assembler source; the MIDI
         input library midiin.bas / midiin.s (reading a keyboard); the
         sound-parameter library banks (GPAR4000.BIN ... GPARE000.BIN),
-        gparam.bas and its source gparam.s.
-examples/ midimon.bas, a MIDI monitor (ZX Basic).
+        gparam.bas and its source gparam.s; Golem detection for a
+        program choosing its music: golemdet.s (assembler), golemdet.bas
+        (ZX Basic) and z88dk/ (C).
+examples/ midimon.bas, a MIDI monitor, and golemchk.bas, the detection
+        (ZX Basic).
 tools/  gseq.py, the MIDI to GSEQ converter, and golembank.py, OPL3 banks
         and .SBI instruments (Python 3).
-midi/   DRY.MID turns FluidSynth reverb and chorus off (keyboard playing),
+midi/   SUGARPLM.MID, a demo: Tchaikovsky's Dance of the Sugar-Plum Fairy,
+        sequenced by Javier Aguilar: .gm play c:/midi/SUGARPLM.MID
+        DRY.MID turns FluidSynth reverb and chorus off (keyboard playing),
         EFFECTS.MID back to normal: .golem play DRY.MID
+        INTERACT.GSQ: interactive music demo for General MIDI (.golem engine
+        fluidsynth, then .gsq INTERACT.GSQ; keys 1/2/3, T, D)
 
 The Golem firmware is a separate program under GPL-3.0; its source and
 kernels are at {firmware}.
@@ -116,6 +145,14 @@ def build(assembler: str, path: str, tree: Path, out: Path) -> None:
     assemble(assembler, path, driver / "mt32_drv.s", out / "nextzxos" / "GOLEM.DRV")
     for name in DOTS:
         assemble(assembler, path, tree / "src" / "dot" / f"{name.lower()}.s", out / "dot" / name)
+    # MT32ED.NEX: sjasmplus's SAVENEX writes it next to its source
+    editor = tree / "src" / "apps" / "mt32ed"
+    if assembler == "sjasmplus":
+        subprocess.run([path, "--zxnext", "--nologo", "--msg=war", "main.s"], cwd=editor, check=True)
+        (out / "apps").mkdir(exist_ok=True)
+        shutil.copyfile(editor / "MT32ED.NEX", out / "apps" / "MT32ED.NEX")
+    else:
+        sys.exit("MT32ED.NEX needs sjasmplus (SAVENEX): build the package with --assembler sjasmplus")
     for slot in SLOTS:
         assemble(assembler, path, tree / "src" / "lib" / f"gseq_{slot.lower()}.s",
                  out / "lib" / f"GSEQ{slot}.BIN")
@@ -132,6 +169,9 @@ def check(out: Path) -> None:
         size = (out / "dot" / name).stat().st_size
         if not 0 < size <= 8192:
             sys.exit(f"{name}: {size} bytes")
+    nex = (out / "apps" / "MT32ED.NEX").read_bytes()
+    if nex[:4] != b"Next" or not 16384 < len(nex) < 65536:
+        sys.exit(f"MT32ED.NEX: {len(nex)} bytes, signature {nex[:4]!r}")
     for slot in SLOTS:
         data = (out / "lib" / f"GSEQ{slot}.BIN").read_bytes()
         if not 0 < len(data) <= 8192 or data[27:32] != b"GSEQ\x01":
@@ -166,6 +206,10 @@ def main() -> int:
     for target, source in {**DOCS, **LIB_SOURCES}.items():
         (package / target).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / source, package / target)
+    sys.path.insert(0, str(REPO / "tools" / "host"))
+    import gseq  # the interactive demonstration, ready to play with .gsq
+    demo, _ = gseq.convert((REPO / "src/midi/INTERACT.MID").read_bytes(), False, target="gm")
+    (package / "midi" / "INTERACT.GSQ").write_bytes(demo)
     title = f"golem-next {args.version}"
     readme = README.format(version=args.version, rule="=" * len(title), firmware=args.firmware)
     (package / "README.txt").write_text(readme.replace("\n", "\r\n"), newline="")

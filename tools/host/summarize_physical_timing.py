@@ -63,13 +63,13 @@ def summarize_report(report: dict[str, object]) -> dict[str, object]:
 
 def markdown(summaries: list[dict[str, object]]) -> str:
     lines = [
-        "| Captura | Runs | PASS origen | Peor error abs. p95 (ms) | Peor jitter p-p (ms) |",
+        "| Capture | Runs | Source PASS | Worst abs. error p95 (ms) | Worst jitter p-p (ms) |",
         "| --- | ---: | :---: | ---: | ---: |",
     ]
     for summary in summaries:
         lines.append(
             f"| {summary['capture']} | {summary['runs']} | "
-            f"{'sí' if summary['source_passed'] else 'no'} | "
+            f"{'yes' if summary['source_passed'] else 'no'} | "
             f"{summary['worst_abs_error_ms']:.3f} | "
             f"{summary['worst_peak_to_peak_jitter_ms']:.3f} |"
         )

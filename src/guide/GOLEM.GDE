@@ -73,10 +73,10 @@ The settings of @{" .golem set " LINK SET} survive that reset.
     @{b}.golem note 60 100 2@{ub}
 
 Plays one test note: note 0-127, velocity 1-127, 1-60 seconds and channel
-1-16 (1 if omitted). It does not reset the synth.
+1-16. It does not reset the synth.
 
-With the MT-32 engine channel 1 is silent unless the channels are
-@{" alternate " LINK SET}: use 2-10.
+Without a channel: 1, or 2 with the MT-32 engine, whose channel 1 is
+silent unless the channels are @{" alternate " LINK SET}.
 
 @-------------------------------------------------------------------------------
 @node STATUS

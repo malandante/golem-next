@@ -557,3 +557,41 @@ print_dec:
         pop de
         pop hl
         ret
+
+; .golem note without a channel: 1, or 2 with the MT-32, which does not
+; play channel 1. .mt32 knows its engine; .golem asks the Golem (GET_STATUS)
+; and keeps 1 if it cannot. Never fails: carry clear.
+note_default_channel:
+        ld a,(note_channel)
+        inc a
+        ret nz                  ; a channel was given
+        ld (note_channel),a     ; 0: channel 1
+        ld a,CLI_ENGINE
+        cp GOLEM_SYNTH_MT32+1   ; .mt32
+        jr z,.mt32
+        or a
+        ret nz                  ; .gm, .opl3
+        ld a,(driver_caps+1)    ; output to a joystick port: no Golem to ask
+        or a
+        ret nz
+        ld a,(driver_caps)
+        and MT32_CAP_RX_NONBLOCKING
+        ret z
+        ld a,GOLEM_CMD_GET_STATUS
+        ld (golem_command),a
+        ld a,r
+        and $7f
+        ld (golem_transaction),a
+        ld a,GOLEM_ACCEPT_FRAMES
+        ld (golem_accept_wait),a
+        call send_golem_control
+        jr c,.unknown
+        ld a,(golem_status+3)   ; the active engine
+        cp GOLEM_SYNTH_MT32
+        ret nz
+.mt32:  ld a,1                  ; channel 2
+        ld (note_channel),a
+        ret
+.unknown:
+        or a
+        ret

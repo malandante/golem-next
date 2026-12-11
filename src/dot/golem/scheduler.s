@@ -21,6 +21,8 @@ play_smf:
         ld (elapsed_lines+2),a
         call read_raster_line
         ld (raster_previous),hl
+        ld hl,0
+        ld (sense_ms),hl
         ld a,1
         ld (scheduler_active),a
 .event_loop:
@@ -349,6 +351,29 @@ consume_raster_line:
         ld (elapsed_lines),hl
         ld (elapsed_lines+2),a
         call advance_frame_quantum
+        jp sense_tick
+
+; Active Sensing: one ms has passed (a slice). After SENSE_PERIOD ms without a byte
+; out, FE, so that a Next reset mid-song (F4) lets the Golem silence the
+; notes left down (firmware golem-1.4.0). Not inside a SysEx: nothing may
+; come between its packets (#23). Returns carry if SPACE cancelled.
+SENSE_PERIOD equ 250
+sense_tick:
+        ld hl,(sense_ms)
+        inc hl
+        ld (sense_ms),hl
+        ld de,SENSE_PERIOD
+        or a
+        sbc hl,de
+        jp c,.quiet
+        ld a,(sysex_open)
+        or a
+        jp nz,.quiet
+        ld hl,SENSE_BUFFER      ; where the driver sees it: not in the dot's
+        ld (hl),$fe             ; own 8K, paged out during its calls
+        ld de,1
+        jp write_all            ; resets sense_ms when the byte goes
+.quiet:
         or a
         ret
 

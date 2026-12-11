@@ -50,13 +50,15 @@ dim gsBusy as ubyte=0
 #endif
 dim gsBankTable(0 to GS_MAX_BANKS) as ubyte
 ' Copy of the information block after GsQuery: state, error, notice,
-' loops (2 bytes), time in ms (4 bytes), target synth (0 any, 1 MT-32, 2 GM).
-dim gsInfo(0 to 9) as ubyte
+' loops (2 bytes), time in ms (4 bytes), target synth (0 any, 1 MT-32, 2 GM),
+' then (GSEQ 1.1) last mark, marks seen, armed jump hook and the waiting one.
+dim gsInfo(0 to 13) as ubyte
 
 ' Registers for the call and its results.
 dim gsEntry as ubyte
 dim gsRegA as ubyte
 dim gsRegB as ubyte
+dim gsRegC as ubyte
 dim gsRegDE as uinteger
 dim gsRegHL as uinteger
 dim gsResultA as ubyte
@@ -70,13 +72,14 @@ sub GsSetLibrary(bank as ubyte,slotReg as ubyte)
     gsLibrarySlot=slotReg
 end sub
 
-' Map the library, call entry gsEntry with gsRegA/B/DE/HL, restore the slot.
-' After a query the 10-byte block is copied to gsInfo while still mapped.
-' Entry 255 only copies the 6 signature bytes at slot address + 27.
+' Map the library, call entry gsEntry with gsRegA/B/C/DE/HL, restore the slot.
+' After a query the 14-byte block is copied to gsInfo while still mapped.
+' Entry n is at slot address + 3 x n; 9 and 10 do not exist (the signature is
+' there), 11 is send_long and 12-16 the interactive calls. Entry 255 only copies the 6 signature bytes at slot address + 27.
 sub GsCall()
     ' The assembler below reads these variables; reading them here as well
     ' keeps ZX Basic from removing them as unused.
-    gsResultA=gsEntry bxor gsRegA bxor gsRegB bxor cast(ubyte,gsRegDE) bxor cast(ubyte,gsRegHL)
+    gsResultA=gsEntry bxor gsRegA bxor gsRegB bxor gsRegC bxor cast(ubyte,gsRegDE) bxor cast(ubyte,gsRegHL)
     gsInfoAddress=@gsInfo(0)
     gsResultA=cast(ubyte,gsInfoAddress)
     asm
@@ -109,6 +112,8 @@ sub GsCall()
         ld l,a
         push hl
         pop ix                          ; IX = entry address
+        ld a,(_gsRegC)
+        ld c,a
         ld a,(_gsRegB)
         ld b,a
         ld de,(_gsRegDE)
@@ -144,7 +149,7 @@ sub GsCall()
         cp 8
         jr nz,copy_done
         ld de,(_gsInfoAddress)
-        ld bc,10
+        ld bc,14
         ldir
     copy_done:
         ld bc,$243b
@@ -273,4 +278,60 @@ function GsQuery() as ubyte
     state=GsRun(8)
     gsBusy=1-gsResultZero
     return state
+end function
+
+' ---- Interactive music (GSEQ 1.1, docs/m6-interactive.md) ----
+' Needs library minor 2: GS_FAILED with gsError=GS_ERR_LIBRARY on an older bank.
+function GsInteractive(entry as ubyte) as ubyte
+    if gsMinor<2 then
+        gsError=GS_ERR_LIBRARY
+        return GS_FAILED
+    end if
+    return GsRun(entry)
+end function
+
+#define GS_HOOK_JUMP 0
+#define GS_HOOK_LAYER 1
+#define GS_HOOK_VOLUME 2
+#define GS_ERR_LABEL 8
+
+' Arm a hook of a class (GS_HOOK_*): the music acts when it passes a hook with
+' that number. 1-127 disarm when used, 128-255 stay armed; 0 disarms. A jump
+' hook already armed waits behind the new one.
+function GsArm(hookClass as ubyte,hook as ubyte) as ubyte
+    gsRegB=hookClass
+    gsRegA=hook
+    return GsInteractive(12)
+end function
+
+' When the music passes mark, arm jump hook (0 cancels).
+function GsJumpAtMark(mark as ubyte,hook as ubyte) as ubyte
+    gsRegA=mark
+    gsRegC=hook
+    return GsInteractive(13)
+end function
+
+' Silence (state=0) or bring back (state=1) a MIDI channel (1-16) now.
+function GsLayer(channel as ubyte,state as ubyte) as ubyte
+    gsRegA=channel-1
+    gsRegB=state
+    return GsInteractive(14)
+end function
+
+' Fade the part volume (0-127) of channels (bit n = channel n+1) in ms;
+' silenceAtZero=1 silences the layer when it reaches 0.
+function GsFade(channels as uinteger,volume as ubyte,ms as uinteger,silenceAtZero as ubyte) as ubyte
+    gsRegHL=channels
+    gsRegA=volume
+    gsRegDE=ms
+    gsRegB=silenceAtZero
+    return GsInteractive(15)
+end function
+
+' Jump now to label (its index in the converter's report): the notes sounding
+' are cut and the music goes on from there.
+function GsGoto(label as ubyte,now as uinteger) as ubyte
+    gsRegA=label
+    gsRegDE=now
+    return GsInteractive(16)
 end function

@@ -1,34 +1,36 @@
-# Arquitectura mínima de Golem MIDI
+# Golem MIDI: minimal architecture
 
-Estado: decisión de alcance del 2026-10-03. Esta ampliación conserva el camino
-MT-32 ya validado; no lo sustituye ni reabre sus decisiones cerradas.
+*Versión en español: [es/golem-architecture.md](es/golem-architecture.md).*
 
-## Objetivo v1
+Status: scope decision of 2026-10-03. This extension keeps the MT-32 path
+already validated; it does not replace it or reopen its closed decisions.
 
-Golem es un módulo externo basado en Raspberry Pi 4 que recibe MIDI 1.0 en
-tiempo real desde ZX Spectrum Next y genera audio mediante exactamente dos
-motores:
+## v1 aim
 
-- Munt, con MT-32 y CM-32L;
-- FluidSynth, con SoundFonts SF2/SF3.
+Golem is an external module based on a Raspberry Pi 4 that receives MIDI 1.0
+in real time from the ZX Spectrum Next and produces audio with exactly two
+engines:
 
-No forman parte de v1 Nuked SC-55, OPL/FM/DX7, síntesis en Z80N, streaming PCM,
-reproducción autónoma de archivos en la Pi ni un backend NextPi interno.
+- Munt, with MT-32 and CM-32L;
+- FluidSynth, with SF2/SF3 SoundFonts.
 
-## Capas
+Not part of v1: Nuked SC-55, OPL/FM/DX7, synthesis on the Z80N, PCM
+streaming, stand-alone file playback on the Pi, or an internal NextPi backend.
+
+## Layers
 
 ```text
-juego / secuenciador cooperativo
+game / cooperative sequencer
         |
-        | Golem MIDI API: mensajes MIDI y selección administrativa
+        | Golem MIDI API: MIDI messages and administrative selection
         v
-cliente Z80N pequeño (helpers sobre escritura MIDI cruda)
+small Z80N client (helpers over raw MIDI writes)
         |
-        | M_DRVAPI: ACQUIRE / WRITE y READ parciales / STATUS / RELEASE
+        | M_DRVAPI: ACQUIRE / partial WRITE and READ / STATUS / RELEASE
         v
-GOLEM.DRV, transporte UART 31250 8N1
+GOLEM.DRV, UART transport 31250 8N1
         |
-        | MIDI 1.0 + SysEx administrativo Golem v1
+        | MIDI 1.0 + Golem v1 administrative SysEx
         v
 Golem Pi 4 + mt32-pi v0.13.1
         |                         |
@@ -37,52 +39,51 @@ Munt (MT-32/CM-32L)       FluidSynth (SF2/SF3)
         \_________________________/
                     |
                     v
-              retorno de audio I2S
+              I2S audio return
 ```
 
-La frontera importante ya existe: el driver residente no sabe qué sintetizador
-hay al otro lado. Sólo configura y alimenta el UART en ambas direcciones. El
-parser SMF, el parser de respuestas, los timeouts y la política de motor
-pertenecen al cliente.
+The important boundary already exists: the resident driver does not know
+which synthesiser is on the other side. It only sets up and feeds the UART
+both ways. The SMF parser, the reply parser, the time-outs and the engine
+policy belong to the client.
 
-## Qué se conserva
+## What is kept
 
-- El ABI experimental previo conserva sus números; `READ=6` se añade al final.
-- Escrituras y lecturas parciales de hasta 16 bytes, sin espera dentro del driver.
-- MIDI binario estándar, SysEx transparente y ancho de banda de 31250 bit/s.
-- `.MT32 play`, sus fixtures, el scheduler de 1 ms y todas las regresiones
-  Munt/MT-32.
-- El banco CSpect→TCP y las capturas exactas. Munt sigue siendo el primer camino
-  de integración y demostración.
-- La separación entre transporte y secuenciación. La futura reproducción en
-  juego seguirá siendo cooperativa y con presupuesto acotado.
+- The earlier experimental ABI keeps its numbers; `READ=6` is added at the end.
+- Partial writes and reads of up to 16 bytes, with no waiting inside the driver.
+- Standard binary MIDI, transparent SysEx and a bandwidth of 31250 bit/s.
+- `.MT32 play`, its fixtures, the 1 ms scheduler and all the Munt/MT-32
+  regression tests.
+- The CSpect→TCP bench and the exact captures. Munt is still the first path
+  for integration and demonstration.
+- The separation between transport and sequencing. Future in-game playback
+  will still be cooperative, with a bounded budget.
 
-## Nombres y compatibilidad
+## Names and compatibility
 
-Desde el 7 de octubre de 2026 (#76) el repositorio se llama **golem-next** y el
-driver **`GOLEM.DRV`**. La capa que verán los juegos se denomina **Golem MIDI
-API**. El ID experimental del driver y las constantes `MT32_*` del ABI no
-cambian: renombrarlas antes de congelar el ABI sólo rompería a los clientes.
+Since 7 October 2026 (#76) the repository is called **golem-next** and the
+driver **`GOLEM.DRV`**. The layer games will see is called the **Golem MIDI
+API**. The driver's experimental ID and the ABI's `MT32_*` constants do not
+change: renaming them before freezing the ABI would only break clients.
 
-El comando principal es `.GOLEM`, que no toca el motor del sintetizador.
-`.MT32` y `.GM` son el mismo comando con una diferencia: antes de `play` y
-`note` piden a un Golem el motor MT-32 o FluidSynth (`SET_SYNTH`) y esperan a
-que esté listo. Si nada responde ACCEPTED en 10 cuadros (200 ms a 50 Hz), o el
-driver no tiene RX, se toma por un sintetizador externo y tocan igualmente; un
-ERROR del Golem detiene el comando. Los tres salen de `src/dot/golem_cli.s` con
-`CLI_ENGINE` 0, 1 y 2.
+The main command is `.GOLEM`, which does not touch the synthesiser's engine.
+`.MT32` and `.GM` are the same command with one difference: before `play` and
+`note` they ask a Golem for the MT-32 or FluidSynth engine (`SET_SYNTH`) and
+wait until it is ready. If nothing answers ACCEPTED within 10 frames (200 ms
+at 50 Hz), or the driver has no RX, it is taken for an external synthesiser
+and they play anyway; an ERROR from the Golem stops the command. All three
+come from `src/dot/golem_cli.s` with `CLI_ENGINE` 0, 1 and 2.
 
-## API pública prevista
+## Planned public API
 
-La primitiva es el envío de un prefijo MIDI crudo mediante `WRITE`. Las
-funciones de alto nivel se implementarán como helpers pequeños, no como nuevas
-funciones residentes del driver:
+The primitive is sending a raw MIDI prefix through `WRITE`. The higher-level
+functions will be small helpers, not new resident functions of the driver:
 
 ```text
 golem_init / golem_release
-golem_try_send(buffer, length)       -> bytes aceptados
-golem_try_receive(buffer, capacity)  -> bytes recibidos
-golem_update                         -> estado de transacción
+golem_try_send(buffer, length)       -> bytes accepted
+golem_try_receive(buffer, capacity)  -> bytes received
+golem_update                         -> transaction state
 golem_note_on / golem_note_off
 golem_program_change
 golem_control_change
@@ -92,61 +93,62 @@ golem_select_mt32 / golem_select_fluidsynth
 golem_select_soundfont(index)
 ```
 
-`try_send` conserva la semántica no bloqueante. Una librería de cliente podrá
-ofrecer además `pump/update`, con trabajo acotado y sin espera activa, para
-integrarse en el bucle de un juego. La convención exacta de registros y memoria
-se congelará en M6, junto con el ID oficial de NextZXOS.
+`try_send` keeps the non-blocking behaviour. A client library may also offer
+`pump/update`, with bounded work and no busy waiting, to fit into a game's
+loop. The exact register and memory convention will be frozen in M6, together
+with the official NextZXOS ID.
 
-Las selecciones de motor y banco son órdenes administrativas de Golem expresadas
-como SysEx de mt32-pi. No son Program Change y no deben ocultarse dentro de los
-archivos musicales.
+Engine and bank selections are Golem administrative commands expressed as
+mt32-pi SysEx. They are not Program Changes and must not be hidden inside the
+music files.
 
-## Conmutación confirmada
+## Confirmed switching
 
-El fork `malandante/mt32-pi` incorpora un canal de control bidireccional sobre
-el mismo UART MIDI. Una petición lleva firma `GLM`, versión, transacción y
-comando. La Pi responde `ACCEPTED` antes de ejecutar y termina con `READY` o
-`ERROR`; `GET_STATUS` termina con `STATUS`. Golem sólo acepta respuestas cuya
-versión, transacción y comando coincidan, y no confunde TX vacío con éxito.
+The fork `malandante/mt32-pi` adds a two-way control channel over the same
+MIDI UART. A request carries the signature `GLM`, a version, a transaction and
+a command. The Pi answers `ACCEPTED` before acting and ends with `READY` or
+`ERROR`; `GET_STATUS` ends with `STATUS`. Golem only accepts replies whose
+version, transaction and command match, and does not mistake an empty TX for
+success.
 
-El residente expone RX sin bloquear; la espera acotada y el parser permanecen
-fuera. El CLI de diagnóstico usa una ventana de 1500 frames (25–30 s), adecuada
-para una carga desde SD. La futura API cooperativa avanzará la misma máquina de
-estados mediante `update`, sin detener el bucle del juego.
+The resident part exposes RX without blocking; the bounded wait and the parser
+stay outside. The diagnostic CLI uses a window of 1500 frames (25–30 s),
+enough for a load from the SD card. The future cooperative API will advance
+the same state machine through `update`, without stopping the game's loop.
 
-## SoundFonts reproducibles
+## Reproducible SoundFonts
 
-mt32-pi escanea los SoundFonts válidos al arrancar y los ordena
-lexicográficamente. La SD de Golem debe fijar nombres con prefijos estables, por
-ejemplo `000-GeneralUser.sf2`, `010-Orchestral.sf2`, y generar un manifiesto con
-índice, nombre, licencia y SHA-256.
+mt32-pi scans the valid SoundFonts at start-up and sorts them
+lexicographically. The Golem's SD card must fix names with stable prefixes,
+for example `000-GeneralUser.sf2`, `010-Orchestral.sf2`, and generate a
+manifest with index, name, licence and SHA-256.
 
-El protocolo Golem codifica el índice en dos bytes de siete bits y cubre todo el
-catálogo actual de hasta 512 SoundFonts. El CLI conserva provisionalmente el
-límite 0–127 hasta ampliar y probar su analizador decimal; no es un límite del
-wire format.
+The Golem protocol encodes the index in two seven-bit bytes and covers the
+whole current catalogue of up to 512 SoundFonts. The CLI keeps the 0–127 limit
+for now, until its decimal parser is widened and tested; it is not a limit of
+the wire format.
 
-## SD de producto
+## Product SD card
 
-La imagen reproducible fijará una versión y hash de mt32-pi, configuración para
-Pi 4, entrada UART GPIO, audio I2S, motor/banco predeterminado y manifiesto de
-SoundFonts. No contendrá ROMs Roland ni SoundFonts sin licencia redistribuible.
-FluidSynth deberá arrancar legalmente sin ROMs. Munt se habilitará únicamente
-cuando el usuario aporte ROMs compatibles.
+The reproducible image will fix a version and hash of mt32-pi, configuration
+for the Pi 4, GPIO UART input, I2S audio, the default engine/bank and a
+SoundFont manifest. It will contain no Roland ROMs and no SoundFonts without a
+licence to redistribute. FluidSynth must start legally without ROMs. Munt will
+only be enabled when the user provides compatible ROMs.
 
-## Decisiones pendientes antes de congelar la API
+## Decisions pending before freezing the API
 
-1. Fijar Pi 4 de 2 o 4 GB después de medir SoundFonts objetivo; no afecta al
-   protocolo del Next.
-2. Ampliar el analizador CLI a índices 0–511 y probar los extremos del catálogo.
-3. Obtener un ID de driver NextZXOS y congelar la convención de llamada en M6.
-4. Seleccionar SoundFonts redistribuibles y completar revisión de licencias.
-   mt32-pi es GPLv3 y su logotipo no puede usarse comercialmente sin permiso;
-   Golem no debe usar ese logotipo y su distribución debe cumplir la licencia.
-5. Fijar la versión del fork mt32-pi. El upstream indica que probablemente no habrá
-   más releases, por lo que la imagen no debe depender de actualizaciones
-   futuras implícitas.
+1. Settle on a 2 or 4 GB Pi 4 after measuring the target SoundFonts; it does
+   not affect the Next's protocol.
+2. Widen the CLI parser to indices 0–511 and test the ends of the catalogue.
+3. Get a NextZXOS driver ID and freeze the calling convention in M6.
+4. Choose redistributable SoundFonts and complete the licence review.
+   mt32-pi is GPLv3 and its logo cannot be used commercially without
+   permission; Golem must not use that logo, and its distribution must comply
+   with the licence.
+5. Fix the version of the mt32-pi fork. Upstream says there will probably be
+   no more releases, so the image must not depend on implicit future updates.
 
-La política de publicación será no crear una release etiquetada como pública
-hasta validar ambos caminos en hardware. El repositorio y su historia existente
-no se reescriben.
+The publication policy is not to create a release tagged as public until both
+paths are validated on hardware. The repository and its existing history are
+not rewritten.

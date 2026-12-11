@@ -21,32 +21,24 @@ programs if you keep the copyright notice (`LICENSE`).
 
 The shortest path, for a game that already has AY music:
 
-1. **Detect.** In your BASIC loader, before starting the game:
+1. **Detect.** Ask once, at start-up, what the user has, and keep the AY
+   music for the cases without a Golem. In ZX Basic:
 
    ```basic
-   10 ON ERROR GO TO 100
-   20 .golem engine mt32
-   30 ON ERROR
-   40 LET golem=1: GO TO 200
-   100 ON ERROR
-   110 LET golem=0: REM no driver or no Golem: AY music
-   200 REM ... load and start the game, telling it golem
+   #include "golemdet.bas"
+   dim golem as ubyte
+   golem=GolemDetect(0)    ' GD_GOLEM or GD_EXTERNAL: MIDI; otherwise AY
    ```
 
-   (A sketch: check it on your machine.) The user installs `GOLEM.DRV` once,
-   in the autoexec (user guide, section 4); `.install` of a driver that is
-   already installed fails, so a loader should not install it again.
-
-   `.golem engine` waits until the Golem confirms (or fails with an error
-   report), so after line 30 the synth is ready. Use `fluidsynth` instead of
-   `mt32` for General MIDI music. A user with an external synth on the joystick
-   port gets no answer, hence the error: if you want to support that case too,
-   use `.mt32 note 60 1 1 2` instead, which plays anyway.
+   C and assembler have the same call, and a NextBASIC loader can ask with
+   `.golem engine`: section 1.1. The user installs `GOLEM.DRV` once, in the
+   autoexec (user guide, section 4); `.install` of a driver that is already
+   installed fails, so a loader should not install it again.
 2. **Convert the music** with `gseq.py` (section 2.1): one `.GSQ` per song,
    with `--loop` for in-game music.
-3. **Play it** with the GSEQ library (section 2.2 for ZX Basic, 2.3 for
+3. **Play it** with the GSEQ library (section 2.2 for ZX Basic, 2.4 for
    assembler): `GsInit`, `GsOpen`, `GsStart`, and one `GsPump` per frame. Keep
-   the AY music for `golem=0`.
+   the AY music for the other results.
 4. **Release** the driver when the game ends (`GsStop`, then RELEASE).
 
 The music then plays on whatever the user has: a Golem (MT-32 or General
@@ -73,6 +65,97 @@ Your game does not need to know which.
 - Each `play` prints three lines. A jukebox that plays many songs in a row
   without clearing the screen will stop at `Scroll?`; `CLS` between songs
   avoids it.
+
+### 1.1 Detecting the Golem
+
+Before choosing its music, a program asks what the user has. The detection
+library (`golemdet`, in `lib/`) asks GOLEM.DRV and the Golem, and gives one
+of five answers:
+
+| Result | Value | What the user has | Music |
+| --- | ---: | --- | --- |
+| `GD_NONE` | 0 | No GOLEM.DRV | AY |
+| `GD_SILENT` | 1 | GOLEM.DRV, but nothing answered: the Pi is off, not connected or still booting | AY |
+| `GD_GOLEM` | 2 | A Golem answered; its state is in the status bytes | MIDI |
+| `GD_EXTERNAL` | 3 | GOLEM.DRV set to a joystick port (`.golem output left\|right`): an external MIDI synth, which cannot answer | MIDI |
+| `GD_BUSY` | 4 | Another program holds GOLEM.DRV | AY |
+
+With `GD_GOLEM`, the seven status bytes say which engines the Golem has
+(`GD_ST_ENGINES`: bit 0 MT-32, bit 1 FluidSynth, bit 2 OPL3), which one is
+active (`GD_ST_ENGINE`: 0 MT-32, 1 FluidSynth, 2 OPL3), the MT-32 ROM set
+(`GD_ST_ROM`) and the SoundFont (`GD_ST_SOUNDFONT`, two 7-bit bytes). They
+are all 127 when the Golem did not tell.
+
+Call it once, at start-up, before acquiring GOLEM.DRV: it acquires and
+releases the driver itself. It needs interrupts on (it waits with `HALT`)
+and the ROM at `$0000-$3FFF`, which is the normal state of ZX Basic and C
+programs; the code must be above `$4000`. With no Golem it takes the time
+given: 0 means the default, half a second. A program started from the
+autoexec at power-on may run before the Pi has booted (about 5 seconds):
+give it 250 frames there.
+
+**ZX Basic** (`golemdet.bas`, with `golemdet.s`, `mt32_api.inc` and
+`golem_api.inc` next to it; full example in `examples/golemchk.bas`):
+
+```basic
+#include "golemdet.bas"
+dim golem as ubyte
+golem=GolemDetect(0)
+if golem=GD_GOLEM then
+    if gdStatus(GD_ST_ENGINE)=0 then print "MT-32" else print "General MIDI"
+elseif golem=GD_EXTERNAL then
+    print "External MIDI synth"
+else
+    print "AY music"
+end if
+```
+
+**C** (z88dk; `lib/z88dk/golemdet.h` and `golemdet.asm`; tested with
+sccz80):
+
+```c
+#include "golemdet.h"
+unsigned char golem = golem_detect(0);
+if (golem == GD_GOLEM || golem == GD_EXTERNAL) {
+    /* MIDI music; golem_status[GD_ST_ENGINE] says which engine */
+} else {
+    /* AY music */
+}
+```
+
+Build it with `golemdet.asm` and the folder of the library for the
+assembler: `zcc +zxn ... main.c lib/z88dk/golemdet.asm -Ilib/z88dk -Ca-Ilib`.
+
+**Assembler** (sjasmplus; `golemdet.s` after `mt32_api.inc` and
+`golem_api.inc`):
+
+```asm
+        ld b,0                  ; frames to wait: 0, half a second
+        call gd_detect          ; A = GD_*; gd_status holds the Golem's state
+        cp GD_GOLEM
+        jr z,midi_music
+```
+
+`gd_detect` keeps `IX` and `IY`. `golemdet.s` uses only syntax that both
+sjasmplus and z88dk's z80asm accept.
+
+**NextBASIC** has no library. `.golem engine` waits until the Golem
+confirms and fails with an error report otherwise (no driver, no answer), so
+a loader can ask with it (a sketch: check it on your machine):
+
+```basic
+10 ON ERROR GO TO 100
+20 .golem engine mt32
+30 ON ERROR
+40 LET golem=1: GO TO 200
+100 ON ERROR
+110 LET golem=0: REM no driver or no Golem: AY music
+200 REM ... load and start the game, telling it golem
+```
+
+Use `fluidsynth` instead of `mt32` for General MIDI music. An external synth
+on a joystick port gives no answer, hence the error: to support it too, use
+the libraries.
 
 ## 2. GSEQ: music in a game
 
@@ -254,7 +337,51 @@ the reason in `gsError`:
 **Finish.** Stop, pump until `gsBusy=0`, then release the driver
 (function 5).
 
-### 2.3 Assembler
+### 2.3 Interactive music (GSEQ 1.1)
+
+The music can change with the game at points the composer chose, like
+LucasArts' iMUSE: jump to another section when a phrase ends, bring layers
+in and out, fade between variations, get a signal at a beat. The full design
+is in [`m6-interactive.md`](m6-interactive.md) (in Spanish).
+
+**In the MIDI file** (any sequencer that saves SMF), as marker or text events:
+
+| Event | Meaning |
+| --- | --- |
+| `label:fight` | A place jumps can go to |
+| `jump:1:fight` | If hook 1 is armed when the music passes here, jump to `fight`. Hook 0 always jumps (that is how a section loops) |
+| `mark:5` | Tell the game the music passed here |
+| `layer:2:10:on` / `off` | With hook 2 armed, bring channel 10 in (or silence it) here |
+| `volume:3:6:0:2000` | With hook 3 armed, fade channel 6 to 0 over 2000 ms from here |
+
+Hooks 1–127 are used once; 128–255 stay armed until changed. Notes sounding
+when a jump is taken end at their own time; the converter works that out on
+the PC. `gseq.py` prints the labels with their index, for `GsGoto`.
+
+**In the game:**
+
+```basic
+st=GsArm(GS_HOOK_JUMP,1)        ' the fight starts: jump when the phrase ends
+st=GsArm(GS_HOOK_LAYER,2)       ' drums come in at the next prepared point
+st=GsFade(%0000000000111100,0,2000,1)   ' channels 3-6 fade out in 2 s, then silent
+st=GsFade(%0000001111000000,127,2000,0) ' channels 7-10 fade in
+st=GsLayer(10,1)                ' channel 10 back now (and GsFade it up if it was faded)
+st=GsJumpAtMark(5,1)            ' arm hook 1 when the music passes mark 5
+st=GsGoto(1,NowMs())            ' go to label 1 now: notes are cut
+st=GsQuery()                    ' gsInfo(10) last mark, (11) marks seen, (12) armed jump
+```
+
+A file with these events still plays on an older library, straight through.
+
+**Try it:** `midi/INTERACT.GSQ` in the package (made from `INTERACT.MID` by
+`tools/host/make_interactive_demo.py`) is a General MIDI demonstration:
+`.golem engine fluidsynth`, then `.gsq INTERACT.GSQ`. A calm section loops
+with a tension variation at volume 0 and the drums silenced. Keys: **1** arms
+the jump to the fight (through a bridge, at the end of the calm phrase),
+**2** the way back, **3** brings the drums in at the next two-bar point,
+**T** crossfades calm and tension in 2 s, **D** drums in or out at once.
+
+### 2.4 Assembler
 
 Include `lib/gseq.s` (with `lib/mt32_api.inc`) in your program and call the
 routines directly. Same rules: carry set on error with `A` = error code,
@@ -418,6 +545,16 @@ the replies with `READ`. A SoundFont change can take seconds, and the Pi does
 not listen to MIDI meanwhile: wait for `READY` before playing. The source of
 `.golem` (`src/dot/golem/golem_client.s`) is a complete client.
 
+**Active Sensing.** If the Next is reset in the middle of a song (F4, or the
+reset button), no Note Off ever arrives and the Golem would keep the notes
+sounding. While your music plays, send the byte `FE` (MIDI Active Sensing)
+whenever 250 ms have passed without sending anything. The Golem (firmware
+golem-1.4.0) then cuts the sound 330 ms after the `FE` stop, if keys or a
+sustain pedal are still down; a song that ended normally keeps its natural
+fade. Stop sending `FE` when the music stops. The GSEQ library and
+`.golem play` already do it; only a player of your own needs to. A real
+MT-32 or other synth on the joystick port reacts to `FE` the same way.
+
 ### 3.4 Sound parameters: instruments and banks
 
 From firmware golem-1.3.0 and golemd, the
@@ -543,4 +680,4 @@ dot command does the same from assembler (`src/dot/midimon.s`, which includes
 | Music stops or slows during long SysEx | Budget too low or `GsPump` called too rarely: use budget 4, or call more often. |
 | Pause leaves a note hanging on a real MT-32 | Not with GSEQ (it lowers the volume); check that your own code does not pause by sending only CC120. |
 | A crash right after a library call | The stack, the interrupt routine or a buffer is in the library slot or the data window. |
-| Notes from a previous run sound when the next song starts | The Pi keeps sounding if the Next is switched off mid-song; `GsStart` cleans the synth, but a note held across a power cut may need a Pi restart. |
+| Notes from a previous run sound when the next song starts | The Next was reset or switched off mid-song. With firmware golem-1.4.0 and GSEQ (or your own `FE`, section 3.3) the Golem silences them 330 ms after the reset; with older firmware, `GsStart` cleans the synth. |

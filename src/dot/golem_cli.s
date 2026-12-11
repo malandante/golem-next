@@ -36,6 +36,7 @@ LOAD_WINDOW     equ $8000       ; MMU4: where load_file reads each bank (#57)
 MAX_FILE_BANKS  equ 128         ; 1 MB
 IO_BUFFER       equ $6000       ; inside the private work bank at MMU3
 IO_BUFFER_SIZE  equ $100        ; its uses: up to 17 bytes (the reset)
+SENSE_BUFFER    equ IO_BUFFER+IO_BUFFER_SIZE-1  ; Active Sensing's FE, apart
 file_banks      equ IO_BUFFER+IO_BUFFER_SIZE    ; MAX_FILE_BANKS bytes
 track_states    equ file_banks+MAX_FILE_BANKS   ; MAX_TRACKS x ST_SIZE bytes
 LOCAL_STACK     equ $7ff0       ; idem; bank 5 is never written here
@@ -272,6 +273,7 @@ command_note:
         ld (cleanup_midi),a
         call select_engine
         jp c,engine_failed
+        call note_default_channel
         call play_note
         jp c,play_failed
         ld hl,msg_note_done

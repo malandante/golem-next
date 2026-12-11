@@ -1,6 +1,6 @@
 # golem-next: user guide
 
-*Version 1.0.0, 8 October 2026. Versión en español:
+*Version 1.4.0. Versión en español:
 [guia.md](guia.md).*
 
 golem-next lets the ZX Spectrum Next play MIDI music with Roland MT-32 or
@@ -24,8 +24,8 @@ What goes on the Next:
 
 - A ZX Spectrum Next with NextZXOS.
 - A Raspberry Pi with the Golem firmware: the **Golem Sound Module** from
-  Golem Retro, or your own Pi 3 or Pi 4 with a suitable cable. This version
-  was tested with a Pi 3.
+  Golem Retro, or your own Pi 3 or Pi 4 with the Golem Link or a suitable
+  cable. This version was tested with a Pi 4; earlier ones with a Pi 3.
 - **A separate power supply for the Pi.** The Pi is not powered by the Next.
   With a weak supply it receives no MIDI and its red LED blinks.
 - **For MT-32 sound:** the MT-32 or CM-32L ROMs, which are not included and
@@ -34,8 +34,17 @@ What goes on the Next:
 
 ## 2. Connection
 
-The Golem Sound Module comes ready to use. If you build your own cable, read
-this before connecting anything:
+The Golem Sound Module comes ready to use. The link is the **Golem Link**:
+one board takes the place of the Next's Pi Zero, another goes on the Pi's
+GPIO header, and a short mini-HDMI cable joins them through the opening of
+the Next's back panel. It carries only signals and ground, including the
+line for the Next's sound (the VGA setup below), and the Next closes as
+before. Fitting it, step by step: [quick start](quickstart.md), Part 1 A.
+The cable is not HDMI: never plug a screen into a Golem Link board.
+
+Without a Golem Link, the simplest cable is a 40-way ribbon with wires 1, 2,
+4 and 17 cut ([quick start](quickstart.md), Part 1 B). If you build your own
+cable, read this before connecting anything:
 
 - **Power supplies stay separate.** Isolate every 5 V and 3.3 V line between
   the Next and the Pi (on the Pi: pins 2 and 4 for 5 V, 1 and 17 for 3.3 V).
@@ -56,6 +65,7 @@ Pi-side pins (Pi 40-pin numbering):
 | BCLK (I²S) | GPIO18 | 12 |
 | LRCLK (I²S) | GPIO19 | 35 |
 | Audio data to the Next | GPIO21 | 40 |
+| The Next's sound to the Pi (optional: VGA, see below) | GPIO20 | 38 |
 | Ground | — | 6 (or any GND) |
 | 5 V and 3.3 V | — | 2, 4, 1, 17: **isolated, not connected** |
 
@@ -82,6 +92,36 @@ Next mixes it with its own (AY, beeper…). It comes out of both its outputs:
   to keep it in sync with the picture. Turn on the TV's **game mode** for the
   Next's input.
 
+*With a VGA monitor, or one without speakers: all the sound through the
+Golem.* VGA carries no sound, and the Next's minijack crackles on the Golem's
+quiet sounds. The Golem can then be the output for everything: the Next sends
+it its own sound (beeper, AY, DAC/Specdrum) and the Pi plays it together with
+the music, out of its headphone jack (or its HDMI, to an amplifier or a
+monitor with speakers).
+
+1. The link needs one more line, the Next's sound to the Pi: GPIO20, pin 38
+   (table above). The Golem Link and a full ribbon cable have it. Without it
+   nothing changes.
+2. In the Pi's `mt32-pi.cfg`, `[audio]`:
+
+   ```ini
+   output_device = pwm
+   next_input = on
+   ```
+
+   (`hdmi` instead of `pwm` for the Pi's HDMI.) The Golem no longer sounds
+   through the Next's own outputs: everything comes out of the Pi.
+3. On the Next, put `.golem output golem` in the autoexec: after a reset the
+   Next sends nothing to the Pi until a `.golem` command switches it on.
+
+The Pi's headphone jack has fewer levels than a good converter (about 11
+bits): the firmware dithers and shapes its noise out of hearing
+(`pwm_oversampling` and `pwm_dither` in `mt32-pi.cfg`), and pauses stay
+silent, but expect a little hiss with the volume up. `.golem set loud on` puts
+the music well above it. `next_input_gain` sets the level of the Next's sound
+against the Golem's. The Next's sound arrives about 16 ms late, too little to
+notice.
+
 ## 3. Preparing the Pi
 
 1. Download the Golem firmware release from github.com/malandante/mt32-pi/releases
@@ -107,9 +147,9 @@ Next mixes it with its own (AY, beeper…). It comes out of both its outputs:
    falls back to FluidSynth without telling you.
 4. **SoundFonts** in `soundfonts/`. They are numbered in alphabetical order,
    so give them a fixed prefix: `000-GeneralUser.sf2`, `001-…`.
-5. **What you select with `.golem` is not saved.** The engine, ROM set and
-   SoundFont you change from the Next last until the Pi is switched off or
-   restarts; it then goes back to `mt32-pi.cfg`: `default_synth` in `[system]`
+5. **What you select with `.golem` lasts until the Pi restarts,** unless you
+   keep it with `.golem save`. The engine, ROM set and SoundFont then go back
+   to `mt32-pi.cfg`: `default_synth` in `[system]`
    (`mt32` or `soundfont`), `rom_set` in `[mt32emu]` (`old`, `new`, `cm32l` or
    `any`) and `soundfont` in `[fluidsynth]` (the number). Change those values
    for other defaults. The engine does not matter if you use `.mt32` or `.gm`,
@@ -118,8 +158,10 @@ Next mixes it with its own (AY, beeper…). It comes out of both its outputs:
 ## 4. Installing on the Next
 
 1. Copy `GOLEM.DRV` to `c:/nextzxos/`, the commands `GOLEM`, `MT32`, `GM`,
-   `GSQ` and `MIDIMON` to `c:/dot/`, and the help `GOLEM.GDE` (package `docs/guides` folder)
-   to `c:/docs/guides/`. `.guide golem` then shows it on the Next.
+   `OPL3`, `GSQ`, `MIDIMON` and `GPARAM` to `c:/dot/`, and the help
+   `GOLEM.GDE` (package `docs/guides` folder) to `c:/docs/guides/`.
+   `.guide golem` then shows it on the Next. The MT-32 editor,
+   `apps/MT32ED.NEX`, goes anywhere on the card (section 5).
 2. Install the driver:
 
    ```
@@ -128,8 +170,10 @@ Next mixes it with its own (AY, beeper…). It comes out of both its outputs:
 
 3. To avoid installing it every time, add it to the start-up program
    `c:/nextzxos/autoexec.bas`. If it does not exist, type the line below in
-   NextBASIC and store it with `SAVE "c:/nextzxos/autoexec.bas"`. If it does,
-   load it, add the line and save it the same way:
+   NextBASIC and store it with `SAVE "c:/nextzxos/autoexec.bas" LINE 10`. If
+   it does, load it, add the line and save it the same way, with `LINE` and
+   the number of its first line: without `LINE` the Next loads the program at
+   start-up but does not run it.
 
    ```
    10 .install "c:/nextzxos/GOLEM.DRV"
@@ -148,7 +192,7 @@ and puts it back as it was afterwards. It uses the experimental driver ID
 | Command | What it does |
 | --- | --- |
 | `.golem play file.mid [bank]` | Plays a MIDI file (SMF 0 or 1, up to 24 tracks and 1 MB). SPACE cancels. A number after the file first chooses the OPL3 bank, as `.golem bank` does: `.opl3 play doom.mid 72`. |
-| `.golem note <note> <vel> <sec> [channel]` | Plays a test note: note 0–127, velocity 1–127, 1–60 seconds, channel 1–16 (1 if omitted). With the MT-32 engine use channels 2–10: channel 1 is silent. |
+| `.golem note <note> <vel> <sec> [channel]` | Plays a test note: note 0–127, velocity 1–127, 1–60 seconds, channel 1–16. If omitted, 1, or 2 with the MT-32 engine, which does not play channel 1 (unless the channels are alternate). |
 | `.golem status` | Checks the driver and asks the Golem for its engine, ROM set and SoundFont, e.g. "Golem: engine MT32; ROM new; SoundFont 0"; with the OPL3 engine also its bank ("engine OPL3; bank 72; …"). Without an answer within 0.2 s it says "no answer". "RX errors" means bytes were received with errors. |
 | `.golem engine mt32` / `fluidsynth` / `opl3` | Switches the Pi's engine: MT-32 (Munt), General MIDI (FluidSynth) or General MIDI with OPL3 FM synthesis, the sound of a Sound Blaster 16 (libADLMIDI; firmware golem-1.2.0). |
 | `.golem soundfont <0-127>` | Selects the FluidSynth SoundFont by number. |
@@ -242,6 +286,61 @@ Shows every MIDI message that reaches the Next, in hexadecimal, one per line
 the Golem, first `.golem set keys on`; for a DIN keyboard on the joystick
 adapter's MIDI IN, `.golem output left` (or `right`). The Golem's own replies
 are not shown. Useful to check a keyboard, its channel and its controllers.
+
+### MT32ED, the MT-32 editor
+
+`MT32ED.NEX` (package `apps` folder) edits the Golem's MT-32 on the Next
+itself: for preparing a game song's MT-32 set-up while hearing it. Copy it
+anywhere on the card and open it from the Browser. It needs `GOLEM.DRV`
+installed and the Golem firmware golem-1.3.0 or later. It switches the Golem
+to the MT-32 engine itself on start, as `.mt32` does. Without a Golem it
+opens all the same and edits files only.
+
+At the start it reads the MT-32's state from the Golem (a couple of seconds;
+the memory timbres are read when first looked at). Then six screens, EDIT for the
+next one:
+
+- **Parts:** the 8 parts and the rhythm part: channel, timbre, level,
+  panning, key shift, fine tune, bend range, assign mode, reverb. ENTER on a
+  timbre opens the browser: the ROM presets, the memory timbres and the
+  rhythm timbres, by name, playing a note as you choose.
+- **Timbre** and **Partial:** the timbre's name, structure and partials on or
+  off; each partial's WG, pitch, LFO, TVF and TVA, grouped as on Roland's
+  sheets. ROM presets are read-only: SYMBOL SHIFT + C copies the part's
+  preset to the first free memory timbre.
+- **Rhythm:** each key's timbre, level, panning and reverb.
+- **System:** reverb, master tune, partial reserve, MIDI channels, volume and
+  the ROM set.
+- **Files:** save the set-up as `.SYX` (to load it again, or to put it before
+  a song's music) and as `.MID` with the SysEx at the start, to write the
+  music after it in a sequencer; load a `.SYX`.
+
+Every change goes to the Golem at once, and what changed since loading shows
+in orange. Remember that `play` and games reset the MT-32 before each song:
+the set-up has to travel with the song.
+
+| Keys | |
+| --- | --- |
+| Cursors, or Q A O P | Move between fields |
+| SYMBOL SHIFT + K / J | Change the value up / down; with CAPS SHIFT too, ten at a time |
+| ENTER | On a value: type it as it is shown (`42`, `R3`, `C#5`, `1/4`, `OFF`; SYMBOL SHIFT + 3, R and T give `#`, `<`, `>`) and ENTER sets it. On a name: type it. On a part's timbre: the browser. On SAVE or LOAD: do it |
+| EDIT (CAPS SHIFT + 1) | The next screen |
+| Z X C V B N M, S D G H J | Play the part being edited, like a tracker; the piano at the bottom shows them, and a click on it plays too |
+| SYMBOL SHIFT + O / P | The octave down / up |
+| 1-4 | Timbre: a partial on or off. Partial: which one. Browser: the group |
+| SYMBOL SHIFT + 1-4 | Partial: copy the one being edited onto that one |
+| SYMBOL SHIFT + X | Partial: swap it with another (asks which) |
+| SYMBOL SHIFT + Q | Quit (asks) |
+| While typing | DELETE (CAPS SHIFT + 0) erases, ENTER keeps it, EDIT leaves it as it was |
+
+**Mouse** (Kempston): left click on a field, a screen's tab, a timbre or a
+key of the piano; right click does the same and then ENTER; the wheel, or
+dragging up and down with the left button held, changes the value.
+
+**A MIDI keyboard on the Pi** (USB) plays the part being edited, whatever
+channel it sends on, and lights the piano. The editor turns the Golem's
+`keys` setting on while it runs and puts it back when it quits. Program
+changes are not passed on.
 
 ## 6. Converting music to GSEQ
 

@@ -1,4 +1,5 @@
-"""Checks the cleanup after SPACE cancels playback, in a Z80 simulator.
+"""Checks the cleanup after SPACE cancels playback, in a Z80 simulator, and
+the Active Sensing (FE) that .golem play sends in quiet stretches.
 
 The sweep of Sustain off, All Notes Off and All Sound Off must reach all 16
 channels even with SPACE still held and the driver's buffer full now and
@@ -116,5 +117,54 @@ for busy in (2, 3, 8):
                           f"all 16 channels ({len(got)} of 144 bytes)")
 got = cleanup_sweep(space=False, cancelled=0, busy_every=3)
 check(got == sweep(), "no cancel, driver full every 3 writes: all 16 channels")
+
+
+
+def sense(ticks, sysex_open=0, start=0):
+    """sense_tick (Active Sensing, one call per ms of playback) called `ticks`
+    times; returns the bytes written and sense_ms after."""
+    mem = [0] * 65536
+    mem[ORG:ORG + len(img)] = list(img)
+    mem[0x0008] = 0xC9
+    mem[sym["scheduler_active"]] = 1
+    mem[sym["sysex_open"]] = sysex_open
+    mem[sym["sense_ms"]], mem[sym["sense_ms"] + 1] = start & 255, start >> 8
+    sim = Simulator(mem); sim.set_tracer(Ports(False))
+    r = sim.registers
+    written = []
+    for _ in range(ticks):
+        r[su.SP] = 0xF000 - 2; mem[0xEFFE], mem[0xEFFF] = RET & 255, RET >> 8
+        r[su.PC] = sym["sense_tick"]
+        steps = 0
+        while r[su.PC] != RET:
+            if r[su.PC] == 0x0008:
+                sp = r[su.SP]; ret = mem[sp] + 256 * mem[sp + 1] + 1
+                mem[sp], mem[sp + 1] = ret & 255, ret >> 8
+                hl = r[su.H] * 256 + r[su.L]; de = r[su.D] * 256 + r[su.E]
+                if r[su.B] == FN_WRITE:
+                    if ORG <= hl < ORG + 0x2000:  # the dot's 8K: paged out for the driver
+                        raise RuntimeError(f"WRITE from the dot's own memory: {hl:04X}")
+                    written.append(bytes(mem[hl:hl + de]))
+                    r[su.B], r[su.C] = de >> 8, de & 255
+                    hl += de
+                    r[su.H], r[su.L], r[su.D], r[su.E] = hl >> 8, hl & 255, 0, 0
+                r[su.F] &= ~1
+            sim.run()
+            steps += 1
+            if steps > 200000:
+                raise RuntimeError("sense_tick does not return")
+        if r[su.F] & 1:
+            raise RuntimeError("sense_tick returned carry")
+    return written, mem[sym["sense_ms"]] + 256 * mem[sym["sense_ms"] + 1]
+
+
+got, left = sense(249)
+check(got == [] and left == 249, f"Active Sensing: nothing in 249 ms of quiet ({got}, {left})")
+got, left = sense(250)
+check(got == [b"\xfe"] and left == 0, f"Active Sensing: FE at 250 ms, and the count starts again ({got}, {left})")
+got, left = sense(1000)
+check(got == [b"\xfe"] * 4, f"Active Sensing: 4 FE in 1 s ({len(got)})")
+got, left = sense(600, sysex_open=1)
+check(got == [], f"Active Sensing: nothing inside an open SysEx ({got})")
 
 sys.exit(1 if fails else 0)

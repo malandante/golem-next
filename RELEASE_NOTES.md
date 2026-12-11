@@ -1,5 +1,130 @@
 # golem-next release notes
 
+## 1.4.0 — 11 December 2026
+
+Use it with the Golem firmware golem-1.4.0
+(https://github.com/malandante/mt32-pi/releases), whose card needs no
+editing (`output_device = i2s` is now its default) and comes with the
+GeneralUser GS SoundFont again (golem-1.2.0 and golem-1.3.0 shipped without
+it). Everything from 1.3.0 works as before with either firmware; Active
+Sensing and the headphone jack need golem-1.4.0.
+
+### Upgrading
+
+- **If you keep your old `mt32-pi.cfg`:** in `[golem]`, change
+  `loudness = off` to `loudness = auto` (the new default: on with the Pi's
+  headphone jack, off with the Next or HDMI). A `golem.cfg` written by
+  `.golem save` also keeps a `loudness` line, and it wins over
+  `mt32-pi.cfg`.
+- Copy the whole `dot` folder: every dot but `.gparam` changed. The driver
+  (`GOLEM.DRV`) is the same as in 1.3.0. Programs that include the GSEQ
+  library (`lib/gseq.s` or the `GSEQ*.BIN` banks) or `lib/midiin.s` should be
+  rebuilt with these.
+
+### New
+
+- **All the Next's sound through the Golem,** for a VGA monitor or a monitor
+  without speakers: the Next sends its own sound (beeper, AY, DAC/Specdrum) to
+  the Pi, which plays it with the music out of its headphone jack or its HDMI.
+  Needs one more line in the cable (GPIO20, pin 38), `next_input = on` in the
+  Pi's `mt32-pi.cfg` and `.golem output golem` in the Next's autoexec. See
+  the user guide, «Connection». *[checked on hardware with the Pi's
+  headphone jack; HDMI not yet]*
+- **A better headphone jack on the Pi:** oversampling, dither and noise
+  shaping (firmware golem-1.4.0). Compared by ear on a Pi 4: the plain
+  conversion crackles and sounds metallic; only oversampling with shaped
+  dither (the default) is free of crackle. Pauses stay silent, also after a
+  reverb tail. *[checked on hardware]*
+- **A game reset no longer leaves a note hanging:** the GSEQ library and
+  `.golem play` send Active Sensing (`FE`) after 250 ms without other bytes
+  while music plays. If the Next stops sending (F4 in the middle of a song),
+  the Golem cuts the notes still held 330 ms later; when only the sustain
+  pedal is down it lifts it, so a song that ends normally keeps its last
+  notes' fade (firmware golem-1.4.0). Games using the GSEQ library get it by
+  rebuilding with this version. *[checked on hardware]*
+- **Interactive music (GSEQ 1.1):** the composer marks jumps, labels, marks
+  and layers in the MIDI file; the game arms hooks, jumps at a mark, fades
+  parts and mutes layers while the music plays, with iMUSE semantics
+  (`docs/m6-interactive.md`). New GSEQ calls `GsArm`,
+  `GsJumpAtMark`, `GsLayer`, `GsFade`, `GsGoto` (library minor 2); demo
+  `midi/INTERACT.GSQ` (`.gsq INTERACT.GSQ`, keys 1/2/3, T, D).
+  *[checked on hardware]*
+- **Golem detection for programs:** `lib/golemdet.s` (assembler),
+  `golemdet.bas` (ZX Basic) and `lib/z88dk/` (C): no driver, no answer, a
+  Golem (with its engines), an external synth or the driver busy, so a game
+  chooses between its MIDI and its AY music (`docs/programming.md`, 1.1).
+  *[the ZX Basic example `golemchk.bas` checked on hardware, with the Pi on
+  and off; assembler and C in the simulator]*
+- **MT32ED, the MT-32 editor** (`apps/MT32ED.NEX`): edits the Golem's MT-32
+  on the Next while you hear it, for preparing a game song's set-up: parts,
+  timbres and their partials, rhythm, system and the ROM set, a timbre
+  browser, values typed or changed with the keys, the mouse or the wheel,
+  partials copied and swapped, a tracker keyboard, an on-screen piano and a
+  MIDI keyboard on the Pi playing the part being edited. Saves the set-up as
+  `.SYX` and as `.MID` with the SysEx at the start; loads `.SYX`. It switches
+  the Golem to the MT-32 engine when it starts. User guide, section 5.
+  *[checked on hardware]*
+- **The Golem Link** in the guides: fitting the two boards and the cable
+  (quick start, Part 1 A).
+- **Demo:** `midi/SUGARPLM.MID`, the *Dance of the Sugar-Plum Fairy*,
+  sequenced by Javier Aguilar (General MIDI).
+
+### Changed
+
+- `.golem note` without a channel plays on channel 2 when the MT-32 engine is
+  on (an MT-32 does not play channel 1), and on channel 1 otherwise.
+- GSEQ jumps are lighter on the MIDI cable: a jump releases only the sustain
+  pedals that are down, not one on every channel of the song. In the
+  interactive demo every pulse note now leaves the cable within 1 ms of its
+  time (it was up to 20 ms late at the loop, which could be heard).
+- The `golemchk.bas` example waits for a key before ending, so its answer
+  can be read when it is run from the Browser.
+
+### Fixed
+
+- **Reading MIDI from a program or a NEX:** `lib/midiin.s` (and
+  `midiin.bas`, which includes it) gave the driver's `READ` its buffer only
+  in HL. NextZXOS hands a program's or a NEX's call to the driver with the
+  buffer in IX, so outside dot commands nothing was read: `MiGet` never got
+  a message. Dot commands such as `.midimon` were not affected.
+  *[checked on hardware with a USB keyboard on the Pi]*
+- No whine or crackle over the Next's sound in the VGA setup: the link from
+  the Next runs at 32 kHz (firmware golem-1.4.0, `next_input_rate`).
+  *[checked on hardware, 19 November 2026, Golem Link v0.1]*
+- No click when a game or `play` resets the MT-32 while a reverb tail is
+  still sounding, or when the OPL3 engine stops a song or changes bank
+  (firmware golem-1.4.0: a 5 ms fade around the cut). *[checked on hardware]*
+
+### Known issues
+
+- The Pi 4's headphone jack hisses: much less than before, and the music
+  covers it, but next to soft notes it is loud. With the Next's or the Pi's
+  HDMI there is no hiss.
+- `.gsq` keeps time with the Next's raster: it can drift by about a second
+  an hour against an external clock. Not heard in a game; it matters only
+  when playing along with other equipment.
+- After `.golem note` (or `.gm note`, `.mt32 note`) the note's tail and
+  reverb go on sounding once the command has returned: the Golem plays what
+  it was sent, the command does not wait for the tail.
+
+### Documentation
+
+- **Quick start** (`docs/quickstart.md`, in Spanish `docs/inicio-rapido.md`):
+  the card needs no editing from golem-1.4.0; the demo.
+- User guide: the VGA setup; `.golem save` keeps what `.golem` selects;
+  Active Sensing in `docs/programming.md` (3.3).
+
+### Tested
+
+On a ZX Spectrum Next with a Raspberry Pi 4 and the Golem firmware
+golem-1.4.0 (its test build), 10 and 11 December 2026: playing as before
+with the Next's HDMI; the headphone jack and its settings compared by ear;
+all the Next's sound through the Pi; Active Sensing with F4; the interactive
+demo against a metronome; detection with the Pi on and off; a USB keyboard
+read from a program; MT32ED from start to finish (values, partials, timbre
+browser, `.SYX` and `.MID` saved and loaded, ROM set, a USB keyboard,
+quitting).
+
 ## 1.3.0 — 9 November 2026
 
 Use it with the Golem firmware golem-1.3.0 (https://github.com/malandante/mt32-pi/releases):
@@ -9,7 +134,7 @@ firmware.
 
 ### New
 
-- **Sound parameters from the Next** (`docs/sound-params.md`, in Spanish): one
+- **Sound parameters from the Next** (`docs/sound-params.md`): one
   protocol to read and change what the Golem plays, for games, editors and
   music programs, with the same answers from the firmware and golemd.
   - **OPL3:** each instrument of the working bank, byte by byte or whole

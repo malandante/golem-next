@@ -299,4 +299,33 @@ for bank, want in ((58, True), (0xFF, False)):
               f"select_engine sends the bank first: {written.hex(' ').upper()}")
     else:
         check(carry == 0 and written == b"", "without a bank select_engine sends nothing (.golem)")
+
+# .golem note without a channel: 2 with the MT-32 (it does not play 1), else 1
+_, mem = parse("note 60 100 2")
+check(mem[sym["note_channel"]] == 0xFF, "note without a channel: decided later")
+for engine, want in ((0, 1), (1, 0), (2, 0)):
+    mem = fresh()
+    mem[sym["driver_caps"]] = 0x02
+    mem[sym["driver_caps"] + 1] = 0
+    mem[sym["note_channel"]] = 0xFF
+    status = bytes([0x7F, 0, 0x07, engine, 0x7F, 0x7F, 0x7F])
+    start = list(mem)
+    _, asked = call(sym["note_default_channel"], mem)   # the simulator is repeatable:
+    mem[:] = start                                     # the same transaction again
+    t = asked[6]
+    carry, written = call(sym["note_default_channel"], mem,
+                          replies=HEADER + bytes([t, 0x40, 0x00, 0xF7])
+                                  + HEADER + bytes([t, 0x43, 0x00]) + status + b"\xf7")
+    check(written[6:] and written[7] == 0x00 and mem[sym["note_channel"]] == want,
+          f"active engine {engine}: channel {mem[sym['note_channel']] + 1} (GET_STATUS asked)")
+mem = fresh()
+mem[sym["driver_caps"]] = 0x02
+mem[sym["note_channel"]] = 4
+carry, written = call(sym["note_default_channel"], mem)
+check(written == b"" and mem[sym["note_channel"]] == 4, "a channel given: kept, nothing asked")
+mem = fresh()
+mem[sym["driver_caps"]] = 0x02
+mem[sym["note_channel"]] = 0xFF
+carry, written = call(sym["note_default_channel"], mem)
+check(mem[sym["note_channel"]] == 0, f"waiting for the answer: already channel 1 ({mem[sym['note_channel']]})")
 sys.exit(1 if fails else 0)

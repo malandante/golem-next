@@ -157,6 +157,10 @@ write_all:
 .progress:
         ld a,250
         ld (write_idle),a
+        push hl                 ; the Golem has heard from us (Active Sensing)
+        ld hl,0
+        ld (sense_ms),hl
+        pop hl
         jp .loop
 
 cleanup:
