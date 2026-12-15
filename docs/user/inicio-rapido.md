@@ -5,16 +5,14 @@
 
 El Golem es una Raspberry Pi que toca la música MIDI del ZX Spectrum Next: un
 MT-32, un sintetizador General MIDI (FluidSynth) y el chip FM de una Sound
-Blaster (OPL3). El Next le manda el MIDI por un cable y recibe el sonido por
-el mismo cable, así que sale por el HDMI del Next como siempre.
+Blaster (OPL3). El Next le manda el MIDI por el Golem Link y recibe el sonido
+por el mismo enlace, así que sale por el HDMI del Next como siempre.
 
-> **Un montaje de pruebas, bajo tu responsabilidad.** El Golem está en
-> desarrollo y este montaje es para probarlo. El enlace va en un conector
-> interior del Next: con el Golem Link el Next se abre una vez y se vuelve a
-> cerrar; con un cable plano se queda abierto, así que usa una placa sin caja
-> o una máquina de pruebas, como un N-Go, no el Next que más aprecies. Sigue los pasos con cuidado. Lo usas por tu cuenta y riesgo: el
-> software y estas instrucciones no tienen garantía, y los autores no se
-> hacen responsables de ningún daño.
+> **Bajo tu responsabilidad.** El Golem Link va en un conector interior del
+> Next: el Next se abre una vez y se vuelve a cerrar, y todo es reversible.
+> Sigue los pasos con cuidado. Lo usas por tu cuenta y riesgo: el software y
+> estas instrucciones no tienen garantía, y los autores no se hacen
+> responsables de ningún daño.
 
 ## Qué necesitas
 
@@ -24,20 +22,17 @@ el mismo cable, así que sale por el HDMI del Next como siempre.
   la alimenta.
 - Una tarjeta microSD para la Pi (cualquier tamaño, FAT32).
 - El enlace entre los dos: el **Golem Link** (dos placas pequeñas y su
-  cable, Parte 1 A), o un **cable plano de 40 hilos** con conector IDC hembra
-  en los dos extremos (2×20, paso 2,54 mm), lo más corto que puedas, y unos
-  alicates de corte pequeños (Parte 1 B; la Pi tiene que ir entonces
-  desnuda, sin carcasa).
+  cable).
+- Un destornillador para la base del Next y unos alicates de puntas planas,
+  si tu Next lleva una Pi Zero.
 - Opcional: las ROMs del MT-32 o del CM-32L, para el sonido MT-32. No se
   incluyen: las pones tú. Sin ellas funcionan igual FluidSynth (General MIDI,
   con el SoundFont GeneralUser GS que ya viene en la tarjeta) y el OPL3.
 
-## Parte 1. Hardware: el enlace
+## Parte 1. Hardware: el Golem Link
 
 > **Todo apagado y desenchufado mientras trabajas.** Nunca conectes ni
 > desconectes el enlace con el Next o la Pi encendidos.
-
-### A. El Golem Link
 
 Dos placas iguales del tamaño de una Pi Zero y un cable corto de mini-HDMI a
 mini-HDMI. Una placa ocupa el sitio de la Pi Zero del Next; la otra va en el
@@ -97,49 +92,6 @@ placas del Next son iguales en esta zona. Todo es reversible.
    placa entre hasta el fondo.
 8. **El cable** de la placa del Next (por la abertura del panel) a la placa
    de la Pi. Los dos extremos son iguales.
-
-### B. Un cable plano
-
-Sin Golem Link, un cable plano normal con cuatro hilos cortados hace lo mismo
-en el banco, con el Next abierto.
-
-1. **Localiza el hilo 1.** Está en un borde del cable: en un cable gris, el
-   de la raya de color; en un cable de colores, el marrón del borde (los
-   colores se repiten: marrón, rojo, naranja, amarillo, verde, azul, violeta,
-   gris, blanco, negro). Los conectores marcan además la patilla 1 con un
-   triangulito. Los hilos van numerados en orden a lo ancho del cable: el
-   hilo *n* va a la patilla *n* en los dos extremos.
-2. **Corta los hilos 1, 2, 4 y 17** (3,3 V y 5 V; en un cable de colores:
-   marrón, rojo, amarillo y el violeta del segundo grupo), cerca de uno de
-   los conectores. El Next y la Pi tienen fuentes separadas y estas líneas no deben
-   unirlas; solo se comparte la masa. Separa los extremos cortados, o cúbrelos
-   con cinta, para que no se toquen. Si tienes polímetro, comprueba que las
-   patillas 1, 2, 4 y 17 ya no conectan de un extremo al otro.
-
-   ![El cable plano con los hilos 1, 2, 4 y 17 cortados cerca de un conector](img/ribbon-cable.jpg)
-
-3. **En el Next:** el cable va al conector **Accelerator**, el de 2×20 donde
-   iría una Raspberry Pi Zero (no el J15). Quita la Pi Zero si hay una puesta.
-   El hilo 1 del cable en la patilla 1 del conector.
-
-
-4. **En la Pi:** el otro extremo en el conector GPIO de 40 patillas de la Pi,
-   con el hilo 1 en la patilla 1. La patilla 1 está en el extremo del
-   conector más alejado de los puertos USB.
-
-   **Usa la Pi desnuda.** Muchas carcasas, como la de disipador de la foto,
-   dejan las patillas demasiado cortas o encajonadas para el conector del
-   cable, y no entra. Con un elevador (un alargador del conector) entraría,
-   pero no lo recomendamos: es frágil y sus patillas largas se doblan con
-   facilidad. Para probar, saca la Pi de su carcasa.
-
-   ![Una Pi en carcasa de disipador: el conector del cable no entra en sus patillas](img/pi-case-no-room.jpg)
-
-   ![Así no: un elevador sobre la Pi con carcasa](img/pi-case-riser-no.jpg)
-
-
-5. Revisa otra vez los dos extremos: el hilo 1 en la patilla 1 en los dos,
-   sin ninguna patilla fuera.
 
 ## Parte 2. Software
 
@@ -275,9 +227,9 @@ nada. Por orden:
 - La Pi está encendida y ha tenido unos 10 segundos para arrancar.
 - Su tarjeta lleva el firmware Golem (`mt32-pi-golem-…`), no el mt32-pi
   original, que no contesta.
-- El cable: el hilo 1 en la patilla 1 en los dos extremos, y los conectores
-  metidos hasta el fondo. Un cable al revés o desplazado una fila conecta las
-  patillas que no son.
+- El Golem Link: las dos placas metidas rectas y hasta el fondo, sin ninguna
+  patilla fuera (la de la Pi, la patilla 1 en la patilla 1), y el cable bien
+  enchufado en las dos.
 
 **El LED rojo de la Pi parpadea.** Su fuente de alimentación se queda corta y
 la Pi se reinicia o pierde MIDI. Usa la oficial.
@@ -306,6 +258,6 @@ golem-1.2.0 y golem-1.3.0 vinieron sin él: mira «La tarjeta de la Pi».
 
 - `.golem set loud on` sube el Golem frente al sonido propio del Next.
 - Con un monitor VGA (sin sonido), el Golem puede sacar también el sonido del
-  Next: el cable plano ya lleva la línea que hace falta. Mira la guía,
+  Next: el Golem Link ya lleva la línea que hace falta. Mira la guía,
   «Conexión».
 - La guía completa: [guia.md](guia.md).

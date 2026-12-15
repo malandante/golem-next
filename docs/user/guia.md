@@ -40,20 +40,16 @@ placa ocupa el sitio de la Pi Zero del Next, otra va en el conector GPIO de
 la Pi y un cable mini-HDMI corto las une por la abertura del panel trasero
 del Next. Lleva solo señales y masa, incluida la línea del sonido del Next
 (el montaje VGA, más abajo), y el Next se cierra como antes. Cómo montarlo,
-paso a paso: [inicio rápido](inicio-rapido.md), Parte 1 A. El cable no es
+paso a paso: [inicio rápido](inicio-rapido.md), Parte 1. El cable no es
 HDMI: nunca enchufes una pantalla a una placa del Golem Link.
 
-Sin Golem Link, el cable más sencillo es uno plano de 40 hilos con los hilos
-1, 2, 4 y 17 cortados ([inicio rápido](inicio-rapido.md), Parte 1 B). Si
-montas tu propio cable, lee esto antes de conectar nada:
+Si montas tu propio enlace, lee esto antes de conectar nada:
 
 - **Las alimentaciones van separadas.** Aísla todas las líneas de 5 V y de
   3,3 V entre el Next y la Pi (en la Pi, patillas 2 y 4 de 5 V y 1 y 17 de
   3,3 V). Solo se comparte la masa (GND).
 - La conexión va por el **conector Accelerator** del Next, que no es el J15.
   Lleva el UART (MIDI hacia la Pi) y el I²S (audio de vuelta).
-- No conectes un cable plano de 40 vías completo sin comprobar la orientación
-  y el aislamiento de las alimentaciones.
 - **No conectes ni desconectes con los equipos encendidos.**
 - Las señales son de 3,3 V. No es un puerto RS-232 ni una entrada MIDI DIN.
 
@@ -102,8 +98,7 @@ la música por su salida de auriculares (o por su HDMI, hacia un amplificador o
 un monitor con altavoces).
 
 1. El enlace necesita una línea más, el sonido del Next hacia la Pi: GPIO20,
-   patilla 38 (tabla de arriba). El Golem Link y un cable plano completo la
-   llevan. Sin ella no cambia nada.
+   patilla 38 (tabla de arriba). El Golem Link la lleva. Sin ella no cambia nada.
 2. En el `mt32-pi.cfg` de la Pi, `[audio]`:
 
    ```ini
