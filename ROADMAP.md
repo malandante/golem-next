@@ -26,8 +26,8 @@ capture or a measurement on real hardware. The evidence is in this repository.
 
 ## Next
 
-- **The Golem link:** an adapter board in the place of the Next's Pi Zero and
-  one cable to the Pi, carrying the UART, the I²S audio and SPI.
+- **Golem Link v0.2:** the kit adds SPI to the UART and the I²S audio, for
+  faster transfers between the Next and the Pi.
 - **OPL3 registers from games:** a game writes the chip directly, as on a PC
   with a Sound Blaster, through the sound-parameter protocol.
 - **MIDI out through a joystick port to a real synthesiser:** a diagram for

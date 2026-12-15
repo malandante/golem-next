@@ -36,7 +36,7 @@ I²S, so it comes out of the Next's own outputs:
   `SHA256SUMS`) is on the [releases page](https://github.com/malandante/golem-next/releases).
   The Golem firmware and its source are at
   [malandante/mt32-pi](https://github.com/malandante/mt32-pi/releases).
-- **Quick start** (the cable, the cards, the first sound):
+- **Quick start** (the Golem Link, the cards, the first sound):
   [English](docs/user/quickstart.md) · [español](docs/user/inicio-rapido.md).
 - **User guide:** [English](docs/user/guide.md) · [español](docs/user/guia.md).
 - **Programmer's guide:** [music and MIDI in your own programs](docs/programming.md)
@@ -46,14 +46,16 @@ I²S, so it comes out of the Next's own outputs:
 
 ## Hardware
 
-Today the Golem is connected with a 40-wire ribbon cable with four wires cut,
-as the quick start explains. **The Pi has its own power supply: never join the
-Next's and the Pi's 5 V or 3.3 V lines, only ground.**
+The Golem connects to the Next with the **Golem Link** kit: a board the size
+of the Next's Pi Zero that takes its place, with a mini HDMI connector in the
+same spot, a second board on the Pi's GPIO header, and a short mini HDMI cable
+between them. It carries the MIDI, the Golem's audio and the Next's own sound,
+and the Next closes again as before. The
+[quick start](docs/user/quickstart.md) shows how to fit it, step by step.
 
-The **Golem Link** is on its way: a board the size of the Next's Pi Zero, with
-a mini HDMI connector in the same place, and a mini HDMI cable out to the Pi.
-The v0.1 prototypes are being tested. Its connector is **not HDMI**: never
-plug it into a TV or monitor.
+Its connector is **not HDMI**: never plug it into a TV or monitor. **The Pi
+has its own power supply:** the Golem Link joins only signals and ground,
+never the Next's and the Pi's 5 V or 3.3 V lines.
 
 ## Developer documentation
 

@@ -39,20 +39,16 @@ one board takes the place of the Next's Pi Zero, another goes on the Pi's
 GPIO header, and a short mini-HDMI cable joins them through the opening of
 the Next's back panel. It carries only signals and ground, including the
 line for the Next's sound (the VGA setup below), and the Next closes as
-before. Fitting it, step by step: [quick start](quickstart.md), Part 1 A.
+before. Fitting it, step by step: [quick start](quickstart.md), Part 1.
 The cable is not HDMI: never plug a screen into a Golem Link board.
 
-Without a Golem Link, the simplest cable is a 40-way ribbon with wires 1, 2,
-4 and 17 cut ([quick start](quickstart.md), Part 1 B). If you build your own
-cable, read this before connecting anything:
+If you build your own link instead, read this before connecting anything:
 
 - **Power supplies stay separate.** Isolate every 5 V and 3.3 V line between
   the Next and the Pi (on the Pi: pins 2 and 4 for 5 V, 1 and 17 for 3.3 V).
   Only ground (GND) is shared.
 - The link uses the Next's **Accelerator header**, which is not J15. It
   carries the UART (MIDI to the Pi) and I²S (audio back).
-- Do not plug in a full 40-way ribbon without checking orientation and that
-  the power lines are isolated.
 - **Never connect or disconnect with the equipment switched on.**
 - Signals are 3.3 V. This is not an RS-232 port or a MIDI DIN input.
 
@@ -100,7 +96,7 @@ the music, out of its headphone jack (or its HDMI, to an amplifier or a
 monitor with speakers).
 
 1. The link needs one more line, the Next's sound to the Pi: GPIO20, pin 38
-   (table above). The Golem Link and a full ribbon cable have it. Without it
+   (table above). The Golem Link has it. Without it
    nothing changes.
 2. In the Pi's `mt32-pi.cfg`, `[audio]`:
 

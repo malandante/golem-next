@@ -5,16 +5,14 @@
 
 The Golem is a Raspberry Pi that plays the ZX Spectrum Next's MIDI music: an
 MT-32, a General MIDI synth (FluidSynth) and a Sound Blaster's FM chip (OPL3).
-The Next sends it MIDI through a cable and gets the sound back through the
-same cable, so it comes out of the Next's HDMI as usual.
+The Next sends it MIDI through the Golem Link and gets the sound back
+through the same link, so it comes out of the Next's HDMI as usual.
 
-> **A test setup, at your own risk.** The Golem is in development and this
-> setup is for testing. The link goes on a header inside the Next: with the
-> Golem Link the Next is opened once and closes again; with a ribbon cable it
-> stays open, so use a bare board or a test machine, such as an N-Go, not the
-> Next you care most about. Follow the steps with care. You use
-> it entirely at your own risk: the software and these instructions come with
-> no warranty, and the authors are not responsible for any damage.
+> **At your own risk.** The Golem Link goes on a header inside the Next: the
+> Next is opened once and closes again, and it is all reversible. Follow the
+> steps with care. You use it entirely at your own risk: the software and
+> these instructions come with no warranty, and the authors are not
+> responsible for any damage.
 
 ## What you need
 
@@ -23,19 +21,17 @@ same cable, so it comes out of the Next's HDMI as usual.
   (for a Pi 4, the official 5.1 V 3 A USB-C one). The Next does not power it.
 - A microSD card for the Pi (any size, FAT32).
 - The link between them: the **Golem Link** (two small boards and their
-  cable, Part 1 A), or a **40-way ribbon cable** with a female IDC connector
-  at both ends (2×20, 2.54 mm), as short as practical, and small side cutters
-  (Part 1 B; the Pi then has to be bare, without a case).
+  cable).
+- A screwdriver for the Next's base, and flat-nose pliers if your Next has a
+  Pi Zero.
 - Optional: the MT-32 or CM-32L ROMs, for MT-32 sound. They are not
   included: you supply them. Without them, FluidSynth (General MIDI, with the
   GeneralUser GS SoundFont that comes on the card) and OPL3 work anyway.
 
-## Part 1. Hardware: the link
+## Part 1. Hardware: the Golem Link
 
 > **Everything switched off and unplugged while you work.** Never connect or
 > disconnect the link with the Next or the Pi powered.
-
-### A. The Golem Link
 
 Two identical boards the size of a Pi Zero and a short mini-HDMI to mini-HDMI
 cable. One board takes the place of the Next's Pi Zero; the other goes on the
@@ -93,47 +89,6 @@ other Next boards are the same here. Everything is reversible.
    leaves the 40 pins fully exposed so that the board goes all the way down.
 8. **The cable** from the board in the Next (through the panel's opening) to
    the board on the Pi. Both ends are the same.
-
-### B. A ribbon cable
-
-Without a Golem Link, a plain ribbon cable with four wires cut does the same
-on the bench, with the Next open.
-
-1. **Find wire 1.** It is at one edge of the ribbon: on a grey ribbon, the
-   one with the coloured stripe; on a rainbow ribbon, the brown one at the
-   edge (the colours repeat brown, red, orange, yellow, green, blue, violet,
-   grey, white, black). The connectors also mark pin 1 with a small
-   triangle. The wires are numbered in order across the ribbon: wire *n* goes
-   to pin *n* at both ends.
-2. **Cut wires 1, 2, 4 and 17** (3.3 V and 5 V; on a rainbow ribbon:
-   brown, red, yellow, and the violet of the second group), close to one of
-   the connectors. The Next and the Pi have separate supplies: these lines must
-   not join them. Only ground is shared. Bend the cut ends apart, or cover
-   them with tape, so they cannot touch. If you have a multimeter, check that
-   pins 1, 2, 4 and 17 no longer connect end to end.
-
-   ![The ribbon cable with wires 1, 2, 4 and 17 cut near one connector](img/ribbon-cable.jpg)
-
-3. **On the Next:** the cable goes on the **Accelerator** header, the
-   2×20 header where a Raspberry Pi Zero would sit (not J15). Remove the Pi
-   Zero if one is fitted. Wire 1 of the cable on pin 1 of the header.
-
-
-4. **On the Pi:** the other end on the Pi's 40-pin GPIO header, wire 1 on
-   pin 1. Pin 1 is at the end of the header away from the USB ports.
-
-   **Use a bare Pi.** Many cases, like the heatsink case in the picture,
-   leave the pins too short or too boxed in for the ribbon's connector, and
-   it does not fit. A riser (a header extender) would make it fit, but we do
-   not recommend it: it is fragile, and its long pins bend easily. For
-   testing, take the Pi out of its case.
-
-   ![A Pi in a heatsink case: the ribbon's connector does not fit on its header](img/pi-case-no-room.jpg)
-
-   ![Not like this: a riser on the cased Pi](img/pi-case-riser-no.jpg)
-
-
-5. Check both ends once more: wire 1 on pin 1 at both, no pin left out.
 
 ## Part 2. Software
 
@@ -263,8 +218,9 @@ came back. In order:
 - The Pi is switched on and has had about 10 seconds to start.
 - Its card has the Golem firmware (`mt32-pi-golem-…`), not the original
   mt32-pi, which does not answer.
-- The cable: wire 1 on pin 1 at both ends, and the connectors fully
-  pushed in. A cable on backwards or one row out connects the wrong pins.
+- The Golem Link: both boards pushed straight and all the way down, no pin
+  left out (on the Pi, pin 1 on pin 1), and the cable fully plugged into
+  both.
 
 **The Pi's red LED blinks.** Its power supply is too weak and the Pi resets
 or misses MIDI. Use the official one.
@@ -292,5 +248,5 @@ card. golem-1.2.0 and golem-1.3.0 came without one: see «The Pi's card».
 
 - `.golem set loud on` makes the Golem louder against the Next's own sound.
 - With a VGA monitor (no sound), the Golem can play the Next's own sound too:
-  the ribbon already carries the line it needs. See the guide, «Connection».
+  the Golem Link already carries the line it needs. See the guide, «Connection».
 - The full guide: [guide.md](guide.md).
