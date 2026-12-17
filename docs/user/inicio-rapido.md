@@ -21,8 +21,8 @@ por el mismo enlace, así que sale por el HDMI del Next como siempre.
   alimentación** (para una Pi 4, la oficial USB-C de 5,1 V y 3 A). El Next no
   la alimenta.
 - Una tarjeta microSD para la Pi (cualquier tamaño, FAT32).
-- El enlace entre los dos: el **Golem Link** (dos placas pequeñas y su
-  cable).
+- El enlace entre los dos: el **Golem Link** (dos placas pequeñas, su
+  cable y cuatro soportes de plástico, para los Next sin Pi Zero).
 - Un destornillador para la base del Next y unos alicates de puntas planas,
   si tu Next lleva una Pi Zero.
 - Opcional: las ROMs del MT-32 o del CM-32L, para el sonido MT-32. No se
@@ -70,6 +70,11 @@ placas del Next son iguales en esta zona. Todo es reversible.
    planas y saca la Zero de los remaches y, recta hacia arriba, del
    conector. Los remaches se quedan. Guarda la Zero: volviéndola a poner, el
    Next queda como estaba.
+
+   **Si tu Next no tiene Pi Zero** (sin Accelerator), no tiene remaches:
+   usa los soportes del kit. Mete tres en los agujeros de la placa del Next
+   que rodean el conector Accelerator, donde irían los de la Zero, y
+   apriétalos hasta que hagan clic por debajo. El cuarto es de repuesto.
 
    ![La Pi Zero en el conector Accelerator](img/golem-link/1-zero.jpg)
    ![Cerrando la punta de un remache con alicates de puntas planas](img/golem-link/2-rivet.jpg)
