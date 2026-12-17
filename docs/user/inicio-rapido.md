@@ -74,7 +74,8 @@ placas del Next son iguales en esta zona. Todo es reversible.
    **Si tu Next no tiene Pi Zero** (sin Accelerator), no tiene remaches:
    usa los soportes del kit. Mete tres en los agujeros de la placa del Next
    que rodean el conector Accelerator, donde irían los de la Zero, y
-   apriétalos hasta que hagan clic por debajo. El cuarto es de repuesto.
+   apriétalos hasta que hagan clic por debajo. El cuarto agujero no se usa:
+   uno de los minijacks lo tapa en parte. El cuarto soporte es de repuesto.
 
    ![La Pi Zero en el conector Accelerator](img/golem-link/1-zero.jpg)
    ![Cerrando la punta de un remache con alicates de puntas planas](img/golem-link/2-rivet.jpg)

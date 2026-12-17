@@ -72,7 +72,8 @@ other Next boards are the same here. Everything is reversible.
    **If your Next has no Pi Zero** (no Accelerator), it has no rivets: use
    the kit's supports. Push three into the holes of the Next's board around
    the Accelerator header, where the Zero's would go, until they click
-   underneath. The fourth is a spare.
+   underneath. The fourth hole is not used: one of the minijacks partly
+   covers it. The fourth support is a spare.
 
    ![The Pi Zero on the Accelerator header](img/golem-link/1-zero.jpg)
    ![Squeezing a rivet's tip with flat-nose pliers](img/golem-link/2-rivet.jpg)
