@@ -20,8 +20,8 @@ through the same link, so it comes out of the Next's HDMI as usual.
 - A Raspberry Pi 4 (1 GB is enough) or Pi 3 with **its own power supply**
   (for a Pi 4, the official 5.1 V 3 A USB-C one). The Next does not power it.
 - A microSD card for the Pi (any size, FAT32).
-- The link between them: the **Golem Link** (two small boards and their
-  cable).
+- The link between them: the **Golem Link** (two small boards, their cable
+  and four plastic supports, for Nexts without a Pi Zero).
 - A screwdriver for the Next's base, and flat-nose pliers if your Next has a
   Pi Zero.
 - Optional: the MT-32 or CM-32L ROMs, for MT-32 sound. They are not
@@ -68,6 +68,12 @@ other Next boards are the same here. Everything is reversible.
    pliers and lift the Zero off the rivets and straight up off the header.
    The rivets stay. Keep the Zero: putting it back restores the Next as it
    was.
+
+   **If your Next has no Pi Zero** (no Accelerator), it has no rivets: use
+   the kit's supports. Push three into the holes of the Next's board around
+   the Accelerator header, where the Zero's would go, until they click
+   underneath. The fourth hole is not used: one of the minijacks partly
+   covers it. The fourth support is a spare.
 
    ![The Pi Zero on the Accelerator header](img/golem-link/1-zero.jpg)
    ![Squeezing a rivet's tip with flat-nose pliers](img/golem-link/2-rivet.jpg)
