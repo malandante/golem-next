@@ -49,4 +49,12 @@ with tempfile.TemporaryDirectory() as t:
         end = sym["track_states"] + sym["MAX_TRACKS"] * sym["ST_SIZE"]
         check(end <= sym["LOCAL_STACK"] - 1024, f"{name}: track states end at ${end:04X}, 1K of stack below "
               f"${sym['LOCAL_STACK']:04X}")
+        # The overlay (load_overlay): after the track states, below the stack;
+        # the first part inside the 8K NextZXOS loads at $2000
+        check(sym["overlay_start"] >= end and sym["overlay_end"] <= sym["LOCAL_STACK"] - 1024,
+              f"{name}: overlay ${sym['overlay_start']:04X}-${sym['overlay_end']:04X} between the track states "
+              f"and the stack")
+        size = (t / f"src/dot/{name}.bin").stat().st_size
+        check(sym["base_end"] <= 0x4000 and size == 0x2000 + sym["OVERLAY_SIZE"],
+              f"{name}: first part to ${sym['base_end']:04X} (of $4000), file {size} bytes = 8K + overlay")
 sys.exit(1 if fails else 0)

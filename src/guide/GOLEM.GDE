@@ -19,14 +19,18 @@
  @{" .golem play " LINK PLAY}        Play a MIDI file
  @{" .golem note " LINK NOTE}        Play a test note
  @{" .golem status " LINK STATUS}      Driver and Golem state
- @{" .golem engine " LINK ENGINE}      MT-32, FluidSynth or OPL3
+ @{" .golem engine " LINK ENGINE}      MT-32, FluidSynth, OPL3, MiniSynth, DX7, drums
  @{" .golem rom " LINK ROM}         MT-32 ROM set
  @{" .golem soundfont " LINK SOUNDFONT}   FluidSynth SoundFont
  @{" .golem bank " LINK BANK}        OPL3 instrument bank
+ @{" .golem patch " LINK PATCH}       MiniSynth patch, DX7 voice or drum kit
+ @{" .golem cartridge " LINK CARTRIDGE}   DX7 cartridge
+ @{" .golem channel " LINK CHANNEL}     The mixer: an engine per channel
  @{" .golem set " LINK SET}         Volume, effects, channels, keys...
  @{" .golem save " LINK SAVE}        Keep the settings after switching off
  @{" .golem output " LINK OUTPUT}      Golem or a joystick port
  @{" .golem usb " LINK USB}         USB MIDI devices on the Pi
+ @{" .golem audio " LINK AUDIO}       Where the sound comes out
  @{" .golem reset " LINK RESET}       Synth back to its factory state
  @{" .mt32, .gm, .opl3 " LINK ALIASES}  The same, choosing the engine first
 
@@ -95,6 +99,26 @@ Checks the driver and asks the Golem for its engine, ROM set and SoundFont:
     Golem: engine MT32; ROM new; SoundFont 0
 
 With the OPL3 engine it also gives its bank: @{b}engine OPL3; bank 72; ...@{ub}
+with MiniSynth its patch: @{b}engine MiniSynth; patch 5; ...@{ub}
+with DX7 its cartridge and voice: @{b}engine DX7; cartridge 2; patch 37; ...@{ub}
+and with the drums the kit: @{b}engine Drums; kit 0; ...@{ub}
+
+Then a line says where the Pi sends its audio (firmware golem-1.5.0):
+@{b}audio to Next (I2S)@{ub}, as it should be; @{b}audio to Pi jack (PWM)@{ub}
+or @{b}audio to Pi HDMI@{ub} after @{" .golem audio " LINK AUDIO} or by
+@{b}output_device@{ub} in mt32-pi.cfg, and then the Golem is not heard from
+the Next. @{b}; Next sound in@{ub}: the Next's own sound goes out through the
+Pi too (next_input).
+
+The last line shows how hard the Pi is working (firmware golem-1.5.0):
+
+    Golem: CPU 1500 MHz; load 23% (peak 61%); 52 C; gaps 0
+
+CPU: the clock now; the Pi 4 runs at 600 MHz and goes up to 1500 when the
+sound needs it. Load: the time the Pi spends making the sound, now and the
+highest since the last @{b}.golem status@{ub}. Near 100% it runs out of time.
+Then the temperature. Gaps: the times the sound ran dry since the last
+@{b}.golem status@{ub}: anything but 0 was heard as a click or a cut.
 
 "no answer" means the Pi did not reply within 0.2 seconds: it is off, still
 starting, runs other firmware, or the output is an external synth.
@@ -111,11 +135,21 @@ starting, runs other firmware, or the output is an external synth.
     @{b}.golem engine mt32@{ub}
     @{b}.golem engine fluidsynth@{ub}
     @{b}.golem engine opl3@{ub}
+    @{b}.golem engine minisynth@{ub}
+    @{b}.golem engine dx7@{ub}
+    @{b}.golem engine drums@{ub}
 
 Switches the Golem's engine: MT-32 (Munt, for Sierra, LucasArts and other
-MT-32 music), FluidSynth (General MIDI with a SoundFont) or OPL3 (General
+MT-32 music), FluidSynth (General MIDI with a SoundFont), OPL3 (General
 MIDI with FM synthesis, the sound of a Sound Blaster 16 or AdLib; its
-instrument bank is chosen with @{" .golem bank " LINK BANK}).
+instrument bank is chosen with @{" .golem bank " LINK BANK}), MiniSynth
+(a virtual analogue synthesizer; its sound is chosen with
+@{" .golem patch " LINK PATCH}), DX7 (a Yamaha DX7, a voice on each
+channel; see @{" .golem cartridge " LINK CARTRIDGE}) or drums (a drum machine
+on General MIDI's drum notes; its kit is chosen with @{" .golem patch " LINK PATCH}).
+As the active engine the drums play every channel: for a song, rather
+@{" .golem channel 10 drums " LINK CHANNEL}. MiniSynth, DX7 and drums need
+firmware golem-1.5.0.
 
 It waits until the Pi confirms the change, up to about 30 seconds.
 @{i}SPACE@{ui} ends the wait, but the Pi may still apply the change.
@@ -153,7 +187,7 @@ Pi does not serve the port meanwhile and could lose data.
 
 @-------------------------------------------------------------------------------
 @node BANK
-@next SET
+@next PATCH
 @prev SOUNDFONT
 @toc MAIN
 @{r}golem-next
@@ -171,9 +205,84 @@ instrument. Needs firmware golem-1.2.0.
 Without a number it only reports the bank in use.
 
 @-------------------------------------------------------------------------------
+@node PATCH
+@next CARTRIDGE
+@prev BANK
+@toc MAIN
+@{r}golem-next
+@{c}@{h1}.golem patch
+
+    @{b}.golem patch <0-47>@{ub}      MiniSynth
+    @{b}.golem patch <0-127>@{ub}     DX7
+    @{b}.golem patch <0-31>@{ub}      drums
+
+The sound of the MiniSynth engine (0 at start-up), the same as a Program
+Change on its channel. Patches are MiniSynth Pi's own files: patch0.txt to
+patch47.txt in the @{i}minisynth@{ui} folder of the Pi's SD card. Six examples
+come with it (0 and 2-6); a patch without a file plays the default sound.
+
+With the DX7 engine active it is the voice of every channel instead: 0-31
+are the voices of the cartridge, 32-127 those of the three after it (see
+@{" .golem cartridge " LINK CARTRIDGE}).
+
+With the drums active it is the kit of every channel: 0 is the Golem's own,
+made when the Pi starts; 1 onwards are the folders inside the @{i}drums@{ui}
+folder of the Pi's SD card, in name order, with a WAV file per note named
+after it (36_kick.wav). A note a kit lacks plays kit 0's.
+
+Without a number it only reports the patch in use. Needs firmware
+golem-1.5.0.
+
+@-------------------------------------------------------------------------------
+@node CARTRIDGE
+@next CHANNEL
+@prev PATCH
+@toc MAIN
+@{r}golem-next
+@{c}@{h1}.golem cartridge
+
+    @{b}.golem cartridge <0-127>@{ub}
+
+The DX7 cartridge of every channel (0 at start-up), keeping each channel's
+voice number. Cartridges are DX7 SysEx files of 32 voices (.syx) in the
+@{i}dx7@{ui} folder of the Pi's SD card, numbered in name order; none come
+with the Golem. Without them every channel plays INIT VOICE, a sine.
+
+A song chooses voices itself with Program Change and the cartridge with Bank
+Select, each channel its own. Without a number it only reports the cartridge
+in use; with no cartridge on the card the Golem answers "command rejected".
+Needs firmware golem-1.5.0.
+
+@-------------------------------------------------------------------------------
+@node CHANNEL
+@next SET
+@prev CARTRIDGE
+@toc MAIN
+@{r}golem-next
+@{c}@{h1}.golem channel
+
+    @{b}.golem channel <1-16> mt32|fluidsynth|opl3|minisynth|dx7|drums@{ub}
+    @{b}.golem channel <1-16> default@{ub}
+    @{b}.golem channel <1-16>@{ub}
+
+The mixer: the engine that plays a MIDI channel, so several engines sound at
+once. For example MiniSynth on channel 1 and FluidSynth's drums on 10, with
+the MT-32 on the rest:
+
+    @{b}.golem engine mt32@{ub}
+    @{b}.golem channel 1 minisynth@{ub}
+    @{b}.golem channel 10 fluidsynth@{ub}
+
+@{b}default@{ub} gives the channel back to the active engine
+(@{" .golem engine " LINK ENGINE}). Without an engine it reports the channel's.
+Moving a channel stops its notes on the engine it leaves. Each engine playing
+costs time on the Pi. @{" .golem save " LINK SAVE} keeps the map. Needs
+firmware golem-1.5.0.
+
+@-------------------------------------------------------------------------------
 @node SET
 @next SAVE
-@prev BANK
+@prev CHANNEL
 @toc MAIN
 @{r}golem-next
 @{c}@{h1}.golem set
@@ -270,7 +379,7 @@ without asking the Golem.
 
 @-------------------------------------------------------------------------------
 @node USB
-@next RESET
+@next AUDIO
 @prev OUTPUT
 @toc MAIN
 @{r}golem-next
@@ -286,9 +395,33 @@ interface to a real MT-32, or another synth. Needs firmware golem-1.1.0 or
 later.
 
 @-------------------------------------------------------------------------------
+@node AUDIO
+@next RESET
+@prev USB
+@toc MAIN
+@{r}golem-next
+@{c}@{h1}.golem audio
+
+    @{b}.golem audio next@{ub}    The Golem's sound back to the Next (I2S)
+    @{b}.golem audio jack@{ub}    Everything out of the Pi's headphone jack
+    @{b}.golem audio hdmi@{ub}    Everything out of the Pi's HDMI
+    @{b}.golem audio@{ub}         Report where it goes
+
+Chooses where the Pi sends the sound, without taking out its card.
+@{b}next@{ub} is the usual one: the Next mixes the Golem with its own sound.
+With @{b}jack@{ub} or @{b}hdmi@{ub} the Next's own sound (beeper, AY, DAC) goes to
+the Pi and comes out there with the Golem's, for example to an HDMI
+receiver; that part is still experimental.
+
+A new route makes the Pi restart: wait until it answers again
+(@{" .golem status " LINK STATUS}). The route is kept in golem-audio.cfg on the
+Pi's card, after mt32-pi.cfg and golem.cfg; @{b}.golem save clear@{ub} does not
+delete it. Needs firmware golem-1.5.0.
+
+@-------------------------------------------------------------------------------
 @node RESET
 @next ALIASES
-@prev USB
+@prev AUDIO
 @toc MAIN
 @{r}golem-next
 @{c}@{h1}.golem reset
@@ -382,8 +515,13 @@ The Golem firmware (GPL-3.0) is at github.com/malandante/mt32-pi.
  @{" .gm " LINK ALIASES}
  @{" .mt32 " LINK ALIASES}
  @{" .opl3 " LINK ALIASES}
+ @{" audio, HDMI, jack " LINK AUDIO}
  @{" bank " LINK BANK}
+ @{" cartridge " LINK CARTRIDGE}
+ @{" channel " LINK CHANNEL}
  @{" channels " LINK SET}
+ @{" drums " LINK PATCH}
+ @{" DX7 " LINK CARTRIDGE}
  @{" effects (fx) " LINK SET}
  @{" engine " LINK ENGINE}
  @{" FM, OPL3 " LINK ENGINE}
@@ -391,8 +529,11 @@ The Golem firmware (GPL-3.0) is at github.com/malandante/mt32-pi.
  @{" keyboard " LINK KEYBOARD}
  @{" keys " LINK SET}
  @{" loud " LINK SET}
+ @{" MiniSynth " LINK PATCH}
+ @{" mixer " LINK CHANNEL}
  @{" note " LINK NOTE}
  @{" output " LINK OUTPUT}
+ @{" patch " LINK PATCH}
  @{" play " LINK PLAY}
  @{" reset " LINK RESET}
  @{" rom " LINK ROM}

@@ -14,6 +14,7 @@
         include "../../include/golem_api.inc"
 
 M_GETSETDRV     equ $89
+M_GETHANDLE     equ $8d       ; this dot's file, left open after its first 8K
 F_OPEN          equ $9a
 F_CLOSE         equ $9b
 F_READ          equ $9d
@@ -40,6 +41,11 @@ SENSE_BUFFER    equ IO_BUFFER+IO_BUFFER_SIZE-1  ; Active Sensing's FE, apart
 file_banks      equ IO_BUFFER+IO_BUFFER_SIZE    ; MAX_FILE_BANKS bytes
 track_states    equ file_banks+MAX_FILE_BANKS   ; MAX_TRACKS x ST_SIZE bytes
 LOCAL_STACK     equ $7ff0       ; idem; bank 5 is never written here
+; The part of .GOLEM past its first 8K (NextZXOS loads only those at $2000):
+; read from the dot's own file into the work bank at start-up, after the
+; parse. Code that runs only while the bank is mapped (the play engine).
+OVERLAY_ADDR    equ $6400       ; after the track states
+OVERLAY_LIMIT   equ LOCAL_STACK-$400        ; 1K of stack above it
 MAX_TRACKS      equ 24
 
 LOAD_NOT_OPENED  equ 1
@@ -58,6 +64,7 @@ CMD_USB         equ 7
 CMD_RESET       equ 8
 CMD_SET         equ 9
 CMD_SAVE        equ 10
+CMD_AUDIO       equ 11
 PFX             equ 1       ; print_z: new line and "Golem: " (msg_prefix)
 
 ST_CURSOR       equ 0           ; 24-bit file offsets (#14)
@@ -115,6 +122,9 @@ start:
         ld a,1
         ld (work_mapped),a
 
+        call load_overlay
+        jp c,error_overlay
+
         call query_driver
         jp c,error_driver
         ld a,(command_mode)
@@ -138,6 +148,8 @@ start:
         jp z,command_golem_control
         cp CMD_RESET
         jp z,command_reset
+        cp CMD_AUDIO
+        jp z,command_audio
 
         call turbo_on
         call save_mmus
@@ -279,6 +291,19 @@ command_note:
         ld hl,msg_note_done
         jp exit_success
 
+; .golem audio [next|jack|hdmi]: where the Pi sends the sound (golem_audio).
+command_audio:
+        ld a,(driver_caps)
+        and MT32_CAP_RX_NONBLOCKING
+        jp z,error_no_rx
+        call acquire_driver
+        ld a,r
+        and $7f
+        ld (golem_transaction),a
+        call golem_audio
+        jp c,command_golem_control.failed
+        jp exit_success
+
 command_golem_control:
         ld a,(driver_caps)      ; Golem replies need READ (ABI 0.2, #5)
         and MT32_CAP_RX_NONBLOCKING
@@ -289,6 +314,7 @@ command_golem_control:
         ld (golem_transaction),a
         call send_golem_control
         jp nc,.confirmed
+.failed:
         ld a,(cancelled)
         or a
         jp z,.not_cancelled
@@ -339,6 +365,8 @@ command_golem_control:
         ld hl,msg_prefix
         call print_z
         ld a,(golem_value)      ; parameter
+        cp GOLEM_PARAM_CHANNEL
+        jr nc,.show_channel
         push af
         ld hl,text_volume
         call skip_z
@@ -353,8 +381,12 @@ command_golem_control:
 .set_value:
         cp GOLEM_PARAM_BANK
         jr z,.set_bank
+        cp GOLEM_PARAM_PATCH
+        jr z,.set_bank
+        cp GOLEM_PARAM_CARTRIDGE
+        jr z,.set_bank
         or a                    ; volume: a number
-.set_bank:                      ; Z: volume or bank, a number
+.set_bank:                      ; Z: volume, bank, patch or cartridge, a number
         ld a,(golem_status+1)
         jr z,.set_number
         call skip_z
@@ -367,6 +399,31 @@ command_golem_control:
 .set_end:
         ld hl,msg_crlf
         jp exit_success
+
+; "Golem: channel <1-16> <engine>" (the mixer)
+.show_channel:
+        sub GOLEM_PARAM_CHANNEL-1
+        ld l,a
+        ld h,0
+        push hl
+        ld hl,text_channel
+        call print_z
+        pop hl
+        call print_dec
+        ld a,' '
+        rst $10
+        ld a,(golem_status+1)   ; engine
+        ld hl,text_default
+        cp GOLEM_CHANNEL_DEFAULT
+        jr z,.channel_name
+        ld hl,text_unknown
+        cp GOLEM_SYNTH_DRUMS+1
+        jr nc,.channel_name
+        ld hl,text_mt32
+        call skip_z
+.channel_name:
+        call print_z
+        jr .set_end
 
 ; HL past A zero-terminated strings. Uses A, C.
 skip_z:
@@ -500,13 +557,49 @@ no_work_bank:
         ld a,1
         jp exit_common
 
+error_overlay:
+        ld hl,err_overlay
+        jp exit_error
+
+; The overlay: the rest of this dot's file, after its first 8K, into the work
+; bank (M_GETHANDLE: the file is still open there). Carry if it failed.
+load_overlay:
+        rst $08
+        db M_GETHANDLE
+        ret c
+        ld hl,OVERLAY_ADDR
+        ld bc,OVERLAY_SIZE
+        rst $08
+        db F_READ               ; BC = bytes read
+        ret c
+        ld hl,OVERLAY_SIZE
+        or a
+        sbc hl,bc
+        ret z                   ; all of it; carry clear
+        scf
+        ret
+
 ; Modules, in assembly order. Their order is part of the binary layout.
         include "golem/cli.s"
         include "golem/memory.s"
+        include "golem/golem_client.s"
+        include "golem/transport.s"
+        include "golem/data.s"
+
+; The first 8K, exactly: NextZXOS loads them at $2000 and leaves the file
+; positioned at the overlay.
+base_end:
+        assert base_end <= start + $2000, ".GOLEM: the first 8K are full"
+        ds start + $2000 - $
+
+; The overlay, assembled for OVERLAY_ADDR (see load_overlay)
+        disp OVERLAY_ADDR
+overlay_start:
         include "golem/reader.s"
         include "golem/smf.s"
         include "golem/scheduler.s"
         include "golem/events.s"
-        include "golem/golem_client.s"
-        include "golem/transport.s"
-        include "golem/data.s"
+overlay_end:
+        ent
+OVERLAY_SIZE    equ overlay_end-overlay_start
+        assert overlay_end <= OVERLAY_LIMIT, ".GOLEM: the overlay reaches the stack"

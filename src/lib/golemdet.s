@@ -46,8 +46,8 @@ GD_WAIT_DEFAULT equ 25
 
 ; gd_status, as the firmware's STATUS answer
 GD_ST_CAPS      equ 0           ; 2 bytes, 7 bits each: protocol capabilities
-GD_ST_ENGINES   equ 2           ; bit 0 MT-32, bit 1 FluidSynth, bit 2 OPL3
-GD_ST_ENGINE    equ 3           ; active: 0 MT-32, 1 FluidSynth, 2 OPL3
+GD_ST_ENGINES   equ 2           ; bit 0 MT-32, 1 FluidSynth, 2 OPL3, 3 MiniSynth, 4 DX7, 5 drums
+GD_ST_ENGINE    equ 3           ; active: 0 MT-32, 1 FluidSynth, 2 OPL3, 3 MiniSynth, 4 DX7, 5 drums
 GD_ST_ROM       equ 4           ; MT-32 ROM set: 0 old, 1 new, 2 CM-32L
 GD_ST_SOUNDFONT equ 5           ; 2 bytes, 7 bits each: SoundFont index
 GD_ST_SIZE      equ 7

@@ -35,7 +35,8 @@ Funciones de `M_DRVAPI` ([driver-api.md](driver-api.md)): `QUERY` (0),
 por llamada y no esperan. El UART va a 31250 baudios, 8N1, unos 3125 bytes/s
 en cada sentido. El driver no interpreta los bytes: el protocolo es cosa del
 cliente. Su parte residente ocupa 510 de los 512 bytes posibles (medido el
-2026-10-15), y el comando `.GOLEM`, 8020 de 8192.
+2026-10-15). El comando `.GOLEM` ocupaba entonces 8020 de 8192; ahora carga
+parte de sí mismo en su banco de trabajo (architecture.md).
 
 `STATUS` (función 3 del driver) es el estado del UART. No hay que confundirlo
 con `GET_STATUS`, el comando Golem (1.3).
@@ -72,10 +73,12 @@ Respuestas: `ACCEPTED` (`40`), `READY` (`41`), `ERROR` (`42`), `STATUS`
 `04` parámetro, `05` no disponible, `06` fallo de operación.
 
 Parámetros de `SET_PARAM`: `00` volume (0–100), `01` fx, `02` channels, `03`
-thru, `04` keys, `05` bank del OPL3 (0–127), `06` loud.
+thru, `04` keys, `05` bank del OPL3 (0–127), `06` loud, `07` patch del motor
+activo (programa del DX7 0–127, kit de batería; si no, patch de MiniSynth 0–47) y `08`
+cartucho del DX7 (0–127), los dos firmware golem-1.5.0.
 
 `STATUS` lleva siete bytes: capacidades (14 bits, usados los bits 0–6),
-motores disponibles (bit 0 MT-32, 1 FluidSynth, 2 OPL3), motor activo, ROM e
+motores disponibles (bit 0 MT-32, 1 FluidSynth, 2 OPL3, 3 MiniSynth, 4 DX7, 5 batería), motor activo, ROM e
 índice de SoundFont (14 bits).
 
 ### 1.4 Encaminamiento
@@ -870,7 +873,10 @@ MT-32, `02` FluidSynth (en 9) y `03` OPL3.
 | `04` | keys | 0/1 | sí; `SET_PARAM 04` |
 | `05` | banco OPL3 | 0–127 | sí; `SET_PARAM 05` |
 | `06` | loud | 0/1 | sí; `SET_PARAM 06` |
-| `07`–`1F` | reservado para futuros `SET_PARAM`, con el mismo número | | |
+| `07` | patch del motor activo: programa del DX7, kit de batería; si no, patch de MiniSynth | 0–127 / 0–31 / 0–47 | sí; `SET_PARAM 07` (firmware golem-1.5.0) |
+| `08` | cartucho del DX7 | 0–127 | sí; `SET_PARAM 08` (firmware golem-1.5.0) |
+| `09`–`0F` | reservado para futuros `SET_PARAM`, con el mismo número | | |
+| `10`–`1F` | motor del canal MIDI 1–16 (el mezclador) | como `SET_SYNTH`, `0F` el activo | sí; `SET_PARAM 10`–`1F` (firmware golem-1.5.0) |
 | `20` | motor activo | como `SET_SYNTH` | no: `SET_SYNTH` |
 | `21` | ROM del MT-32 | como `SET_ROM` | no: `SET_ROM` |
 | `22`–`23` | SoundFont | 14 bits | no: `SET_SOUNDFONT` |

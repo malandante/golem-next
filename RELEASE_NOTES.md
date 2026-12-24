@@ -1,5 +1,107 @@
 # golem-next release notes
 
+## 1.5.0 — 24 December 2026
+
+Use it with the Golem firmware golem-1.5.0
+(https://github.com/malandante/mt32-pi/releases). The Golem now has six
+engines and can play several at once, one per MIDI channel; the Next can see
+and change where the Pi sends the sound, and how hard it is working.
+Everything from 1.4.0 works as before with either firmware; the new
+commands need golem-1.5.0.
+
+### Upgrading
+
+- **The Pi's card:** take the firmware's new `kernel8-rpi4.img` and, if you
+  keep your old `config.txt`, change three lines in its `[pi4]` section:
+  `arm_freq=1500`, `arm_freq_min=600` and `over_voltage=0`
+  (`over_voltage_min=-16` stays). With the old lines the Pi stays at
+  600 MHz all the time, as before.
+- Copy the whole `dot` folder: `.golem`, `.mt32`, `.gm` and `.opl3` changed.
+  The driver (`GOLEM.DRV`) is the same as in 1.4.0. Programs that include the
+  GSEQ library can be rebuilt to switch songs faster; nothing else changes
+  for them.
+
+### New
+
+- **Three more engines** (firmware golem-1.5.0): MiniSynth, a virtual
+  analogue synthesiser with its own patches (`.golem engine minisynth`,
+  `.golem patch`); a DX7 in FM (`.golem engine dx7`, `.golem cartridge`,
+  with your own 32-voice `.syx` cartridges in the Pi's `dx7` folder); and a
+  drum machine (`.golem engine drums`), with the Golem's own analogue-style
+  kit and your own kits of WAV files. `docs/engines.md` (in Spanish
+  `docs/motores.md`) is a manual of the six. *[MiniSynth and the drum
+  machine checked on hardware; the DX7 with its initial voice only, no
+  cartridge]*
+- **The mixer: several engines at once.** `.golem channel 10 drums` plays
+  channel 10 on the drum machine while the rest follow the active engine;
+  any channel to any engine, kept with `.golem save`. *[checked on hardware:
+  MT-32, FluidSynth and MiniSynth together, a channel at a time]*
+- **`.golem audio next|jack|hdmi`:** chooses from the Next where the Pi sends
+  the sound (the Next, the Pi's headphone jack or the Pi's HDMI, the last two
+  with the Next's own sound mixed in). The Pi restarts to apply it, in about
+  ten seconds, and keeps it; no more taking its card out. *[checked on
+  hardware]*
+- **`.golem status` shows two more lines:** where the sound goes, and how hard
+  the Pi works: `Golem: CPU 1500 MHz; load 23% (peak 61%); 52 C; gaps 0`
+  (clock, the time spent making the sound now and the highest since the
+  last status, temperature, and the times the sound ran dry). *[checked on
+  hardware]*
+- **The Pi 4 at its own speed when the music needs it** (firmware
+  golem-1.5.0): it runs at 600 MHz and goes up to 1500 MHz when the sound
+  takes half of its time, then back after five quiet seconds. *[checked on
+  hardware]*
+- **Talking to the Golem without the driver:** `docs/programming.md`,
+  section 4: the five settings, the code in assembler and a NextBASIC test
+  that plays a note. *[the NextBASIC test checked on hardware]*
+
+### Changed
+
+- `.GOLEM` is larger than the 8K a dot command gets: it reads its second part
+  from its own file when it starts. Nothing changes in its use; the memory of
+  a BASIC program is left alone. *[checked on hardware]*
+- GSEQ switches songs faster (checksum eight bytes a loop, the key table
+  cleared only when a note was played).
+
+### Fixed (firmware golem-1.5.0)
+
+- MiniSynth: high notes no longer buzz with aliasing, a stolen voice no longer
+  clicks, and chords of pulse waves no longer go silent from the seventh note
+  (a DC offset that the filter kept).
+- MiniSynth: a General MIDI song's volume (CC 7) is each channel's volume, as
+  on the other engines; it used to set the patch's volume and played 13 to
+  20 dB louder.
+
+### Known issues
+
+- The Pi's headphone jack is for testing: several high notes together come
+  out slightly out of tune and crackle there (a limit of its output). The
+  Next and the Pi's HDMI are clean.
+- Through the Next's HDMI, a long high note held on a pure tone can carry a
+  faint, regular click, about two a second: the Next's HDMI clock and the
+  Pi's differ by about 50 parts per million. The Next's own headphone jack
+  and the Pi's HDMI are clean.
+- The firmware hung once while three engines played together (MT-32, OPL3
+  and FluidSynth on a Monkey Island song); it could not be repeated. If the
+  Golem stops answering and one sound keeps looping, switch the Pi off and on.
+- Not yet checked on hardware: DX7 cartridges and drum kits of your own.
+
+### Documentation
+
+- `docs/engines.md` / `docs/motores.md`: the six engines, their commands,
+  controllers and files.
+- Quick start: the Golem Link kit, and the three plastic supports for a Next
+  without a Pi Zero (a minijack covers the fourth hole).
+
+### Tested
+
+On a ZX Spectrum Next (KS2) with a Raspberry Pi 4 and test builds of the
+Golem firmware golem-1.5.0, 21 to 24 December 2026, through the Next and the
+Pi's HDMI: MiniSynth (tuning, sixteen-voice chords, level against
+FluidSynth), the mixer with three engines, the CPU speed and readings, the
+drum machine, the DX7's initial voice, `.golem audio` and its persistence,
+`.GOLEM` with every player and from BASIC, and the NextBASIC example without
+the driver.
+
 ## 1.4.0 — 11 December 2026
 
 Use it with the Golem firmware golem-1.4.0

@@ -75,6 +75,8 @@ gs_init:
         rrca
         and $e0
         ld (gs_window),a
+        ld a,1
+        ld (gs_keys_dirty),a    ; a new caller-owned table has unknown contents
         xor a
         ld (gs_state),a
         ld (gs_task),a
@@ -243,7 +245,7 @@ gs_open:
         ret
 
 ; Sum of the data bytes, compared with the header. Carry set if different.
-; Reads bank by bank through the window, about 30 T-states per byte.
+; Reads bank by bank through the window; checksum and bank limits are unchanged.
 gs_checksum:
         call gs_reset_run
         ld hl,(gs_data_start)
@@ -288,18 +290,60 @@ gs_checksum:
         pop hl
         push bc                 ; run length
         ld de,(gs_sum)
-.sum:
+        ; Sum groups of eight using the Next's unsigned ADD DE,A.
+        ; Keep the original run length on the stack for bank accounting.
+        ld a,c
+        and 7
+        push af
+        srl b
+        rr c
+        srl b
+        rr c
+        srl b
+        rr c
+        ld a,b
+        or c
+        jp z,.tail
+.group:
         ld a,(hl)
-        add a,e
-        ld e,a
-        jp nc,.no_carry
-        inc d
-.no_carry:
+        add de,a
+        inc hl
+        ld a,(hl)
+        add de,a
+        inc hl
+        ld a,(hl)
+        add de,a
+        inc hl
+        ld a,(hl)
+        add de,a
+        inc hl
+        ld a,(hl)
+        add de,a
+        inc hl
+        ld a,(hl)
+        add de,a
+        inc hl
+        ld a,(hl)
+        add de,a
+        inc hl
+        ld a,(hl)
+        add de,a
         inc hl
         dec bc
         ld a,b
         or c
-        jp nz,.sum
+        jp nz,.group
+.tail:
+        pop af
+        or a
+        jr z,.sum_done
+        ld b,a
+.tail_byte:
+        ld a,(hl)
+        add de,a
+        inc hl
+        djnz .tail_byte
+.sum_done:
         ld (gs_sum),de
         pop bc
         ; pos += run, left -= run
@@ -1276,6 +1320,12 @@ gs_track_key:
 .even:
         ld bc,(gs_keys)
         add hl,bc
+        ld a,e
+        or a
+        jp z,.store_key
+        ld a,1
+        ld (gs_keys_dirty),a    ; conservative: note-offs never mark the table clean
+.store_key:
         ld (hl),e
         ret
 
@@ -1293,6 +1343,9 @@ gs_last_two:
         ret
 
 gs_clear_keys:
+        ld a,(gs_keys_dirty)
+        or a
+        ret z                   ; repeated stop/start: table is already all zero
         ld hl,(gs_keys)
         ld a,h
         or l
@@ -1303,6 +1356,8 @@ gs_clear_keys:
         inc de
         ld bc,2047
         ldir
+        xor a
+        ld (gs_keys_dirty),a
         ret
 
 ; ---------------------------------------------------------------------------
@@ -2729,6 +2784,7 @@ gs_out:          dw 0
 gs_mmu_reg:      db $57
 gs_window:       db $e0
 gs_keys:         dw 0
+gs_keys_dirty:   db 1
 gs_banks:        dw 0
 gs_bank_count:   db 0
 gs_state:        db 0

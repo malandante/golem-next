@@ -2,9 +2,9 @@
 ; Included by src/dot/golem_cli.s; not assembled on its own. Uses the
 ; constants and labels defined there and in the other modules.
 ;
-; Commands: play, note, status, engine (mt32, fluidsynth, opl3), soundfont,
-; rom, bank, output, usb, set,
-; save and reset.
+; Commands: play, note, status, engine (mt32, fluidsynth, opl3, minisynth,
+; dx7, drums), soundfont, rom, bank, patch, cartridge, channel, output, usb, set,
+; save, reset and audio.
 
 parse_command:
         ld a,h
@@ -29,10 +29,23 @@ parse_command:
         jp z,.usb
         cp 'b'
         jp z,.bank
+        cp 'c'
+        jp z,.channel
+        cp 'a'
+        jp z,.audio
         jp .bad
 
 .play:
         inc hl
+        ld a,(hl)
+        or $20
+        cp 'a'
+        jr nz,.play_word
+        dec hl                  ; .golem patch: as bank
+        ld c,GOLEM_PARAM_PATCH
+        ld de,text_patch
+        jp .set_param
+.play_word:
         ld de,kw_lay
         call match_word
         jp nz,.bad
@@ -173,27 +186,11 @@ parse_command:
         cp ' '
         jp nz,.bad
         call skip_spaces
-        ld a,(hl)
-        or $20
-        ld c,GOLEM_SYNTH_MT32   ; C survives match_word
-        cp 'm'
-        jr z,.engine_mt32
-        inc c                   ; GOLEM_SYNTH_SOUNDFONT
-        ld de,text_fluidsynth
-        cp 'f'
-        jr z,.engine_match
-        inc c                   ; GOLEM_SYNTH_OPL3
-        ld de,text_opl3
-        cp 'o'
-        jr z,.engine_match
-        jp .bad
-.engine_mt32:
-        inc hl
-        ld de,kw_t32
-.engine_match:
-        call match_word
+        call parse_engine
         jp nz,.bad
         ld a,c
+        cp GOLEM_CHANNEL_DEFAULT
+        jp z,.bad               ; "default" is only for a channel
         ld (golem_value),a
         ld a,GOLEM_SYSEX_SWITCH_SYNTH
         ld b,CMD_ENGINE
@@ -283,6 +280,50 @@ parse_command:
         ld (command_mode),a
         scf
         ret
+; .golem audio [next|jack|hdmi] (firmware golem-1.5.0): without a word it only
+; reports. jack and hdmi bring the Next's own sound out with the Golem's.
+.audio:
+        inc hl
+        ld de,kw_udio
+        call match_word
+        jp nz,.bad
+        ld a,GOLEM_PARAM_QUERY
+        ld (audio_choice),a
+        call at_command_end
+        jr c,.audio_done
+        ld a,(hl)
+        cp ' '
+        jp nz,.bad
+        call skip_spaces
+        call at_command_end
+        jr c,.audio_done
+        ld a,(hl)
+        or $20
+        ld c,GOLEM_AUDIO_NEXT
+        ld de,text_next
+        cp 'n'
+        jr z,.audio_word
+        ld c,GOLEM_AUDIO_JACK
+        ld de,text_jack
+        cp 'j'
+        jr z,.audio_word
+        ld c,GOLEM_AUDIO_HDMI
+        ld de,text_hdmi
+        cp 'h'
+        jp nz,.bad
+.audio_word:
+        call match_word
+        jp nz,.bad
+        ld a,c
+        ld (audio_choice),a
+        call skip_spaces
+        call at_command_end
+        jp nc,.bad
+.audio_done:
+        ld a,CMD_AUDIO
+        ld (command_mode),a
+        scf
+        ret
 .reset:
         ld de,kw_eset
         call match_word
@@ -357,11 +398,50 @@ parse_command:
         jp .control_end
 
 ; .golem bank [0-127]: the OPL3 engine's instrument bank, next to rom and
-; soundfont. Sent as SET_PARAM 5, as the settings below.
+; soundfont. Sent as SET_PARAM 5, as the settings below. .golem patch [0-47],
+; the MiniSynth patch, is SET_PARAM 7 the same way (from .play).
 .bank:
         ld c,GOLEM_PARAM_BANK
         ld de,text_bank
-        jr .set_param
+        jp .set_param
+
+; .golem channel <1-16> [mt32|fluidsynth|opl3|minisynth|dx7|drums|default]: the
+; engine that plays a MIDI channel (the mixer, firmware golem-1.5.0), SET_PARAM
+; $10 + channel - 1. Without an engine it only reports.
+.channel:
+        inc hl
+        ld a,(hl)
+        or $20
+        cp 'a'
+        jr nz,.channel_word
+        dec hl                  ; .golem cartridge: as bank
+        ld c,GOLEM_PARAM_CARTRIDGE
+        ld de,text_cartridge
+        jp .set_param
+.channel_word:
+        ld de,kw_hannel
+        call match_word
+        jp nz,.bad
+        ld a,(hl)
+        cp ' '
+        jp nz,.bad
+        call parse_u8
+        jp nc,.bad
+        dec a                   ; 1-16 -> 0-15; 0 -> 255
+        cp 16
+        jp nc,.bad
+        add a,GOLEM_PARAM_CHANNEL
+        ld (golem_value),a
+        ld a,GOLEM_PARAM_QUERY
+        ld (golem_value2),a
+        call skip_spaces
+        call at_command_end
+        jp c,.set_done
+        call parse_engine
+        jp nz,.bad
+        ld a,c
+        ld (golem_value2),a
+        jp .set_done
 
 ; .golem set volume|fx|channels|thru|keys|loud [value]: a firmware setting that survives
 ; the MT-32 reset of play. Without a value it only reports.
@@ -402,7 +482,7 @@ parse_command:
         inc c                   ; GOLEM_PARAM_LOUD
         ld de,text_loud
         cp 'l'
-        jr nz,.bad
+        jp nz,.bad
 .set_param:
         call match_word
         jr nz,.bad
@@ -416,12 +496,16 @@ parse_command:
         ld a,c
         cp GOLEM_PARAM_BANK
         jr z,.set_number
+        cp GOLEM_PARAM_PATCH
+        jr z,.set_number
+        cp GOLEM_PARAM_CARTRIDGE
+        jr z,.set_number
         or a
         jr nz,.set_word
 .set_number:
         call parse_u8
         jr nc,.bad
-        cp 128                  ; bank: 0-127, the Golem checks what it has
+        cp 128                  ; bank, patch, cartridge: 0-127, the Golem checks what it has
         jr nc,.bad
         ld b,a
         ld a,(golem_value)
@@ -476,6 +560,54 @@ parse_command:
 .bad:
         or a
         ret
+
+; An engine name at HL, any case: C = its GOLEM_SYNTH_*, or
+; GOLEM_CHANNEL_DEFAULT for "default". Z and HL past it if it matched; NZ
+; otherwise. The caller checks what follows. Uses A, B, C, DE.
+parse_engine:
+        ld a,(hl)
+        or $20
+        ld c,GOLEM_CHANNEL_DEFAULT
+        ld de,text_default
+        cp 'd'
+        jr z,.d
+        ld c,GOLEM_SYNTH_MT32   ; C survives match_word
+        cp 'm'
+        jr z,.m
+        inc c                   ; GOLEM_SYNTH_SOUNDFONT
+        ld de,text_fluidsynth
+        cp 'f'
+        jr z,.match
+        inc c                   ; GOLEM_SYNTH_OPL3
+        ld de,text_opl3
+        cp 'o'
+        jr z,.match
+        ret                     ; NZ
+.m:     inc hl                  ; mt32 or minisynth: the second letter
+        ld a,(hl)
+        or $20
+        ld de,kw_t32
+        cp 'i'
+        jr nz,.match
+        dec hl
+        ld c,GOLEM_SYNTH_MINISYNTH
+        ld de,text_minisynth
+        jr .match
+.d:     inc hl                  ; default, dx7 or drums: the second letter
+        ld a,(hl)
+        dec hl
+        or $20
+        cp 'r'
+        jr z,.drums
+        cp 'x'
+        jr nz,.match
+        ld c,GOLEM_SYNTH_DX7
+        ld de,text_dx7
+        jr .match
+.drums: ld c,GOLEM_SYNTH_DRUMS
+        ld de,text_drums
+.match:
+        jr match_word
 
 ; Case-insensitive keyword match.
 ; In: HL=input, DE=lower-case keyword ending in 0.

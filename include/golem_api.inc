@@ -40,6 +40,24 @@ GOLEM_PARAM_THRU         equ $03       ; 0/1, USB keyboard also to USB out
 GOLEM_PARAM_KEYS         equ $04       ; 0/1, USB keyboard also to the Next
 GOLEM_PARAM_BANK         equ $05       ; 0-127, OPL3 instrument bank
 GOLEM_PARAM_LOUD         equ $06       ; 0/1, synth louder through a limiter
+GOLEM_PARAM_PATCH        equ $07       ; the active engine's: DX7 program 0-127, otherwise
+                                       ; MiniSynth patch 0-47 (firmware 1.5)
+GOLEM_PARAM_CARTRIDGE    equ $08       ; 0-127, DX7 cartridge of all channels (firmware 1.5)
+GOLEM_PARAM_AUDIO        equ $09       ; the audio route (firmware 1.5): bits 0-1 the Pi's
+                                       ; output, 0 PWM (its jack), 1 its HDMI, 2 I2S (the
+                                       ; Next); bit 2 the Next's own sound mixed in. A new
+                                       ; route is saved and the Pi restarts.
+GOLEM_PARAM_CPU          equ $0a       ; read-only (firmware 1.5): CPU clock, 25 MHz steps
+GOLEM_PARAM_LOAD         equ $0b       ; read-only: audio core load now, percent
+GOLEM_PARAM_PEAK         equ $0c       ; read-only: highest load since the last query of $0c
+GOLEM_PARAM_TEMP         equ $0d       ; read-only: SoC temperature, degrees C
+GOLEM_PARAM_GAPS         equ $0e       ; read-only: times the sound ran dry since the last query of $0e
+GOLEM_AUDIO_NEXT         equ $02       ; .golem audio next: I2S back to the Next
+GOLEM_AUDIO_JACK         equ $04       ; .golem audio jack: Pi jack, with the Next's sound
+GOLEM_AUDIO_HDMI         equ $05       ; .golem audio hdmi: Pi HDMI, with the Next's sound
+GOLEM_PARAM_CHANNEL      equ $10       ; $10-$1F: engine of MIDI channel 1-16 (the mixer,
+                                       ; firmware 1.5): a GOLEM_SYNTH_*, or:
+GOLEM_CHANNEL_DEFAULT    equ $0f       ; the active engine (SET_SYNTH)
 GOLEM_PARAM_QUERY        equ $7f       ; value: change nothing, report
 
 ; Compatibility names used by the current command-line parser.
@@ -66,6 +84,9 @@ GOLEM_ROM_CM32L          equ $02
 GOLEM_SYNTH_MT32         equ $00
 GOLEM_SYNTH_SOUNDFONT    equ $01
 GOLEM_SYNTH_OPL3         equ $02
+GOLEM_SYNTH_MINISYNTH    equ $03       ; firmware 1.5
+GOLEM_SYNTH_DX7          equ $04       ; firmware 1.5
+GOLEM_SYNTH_DRUMS        equ $05       ; firmware 1.5
 
 GOLEM_SOUNDFONT_MAX      equ 127       ; CLI v1 limit; wire format is 14-bit
 GOLEM_REQUEST_BASE       equ 8         ; through command, before payload/F7

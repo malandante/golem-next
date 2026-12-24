@@ -246,7 +246,8 @@ su sonido no te llega:
 - La Pi tiene que mandar su sonido al Next. En `mt32-pi.cfg`, sección
   `[audio]`, la línea debe ser `output_device = i2s` (así viene desde
   golem-1.4.0). Con `pwm` o `hdmi` el sonido sale por las salidas de la
-  propia Pi.
+  propia Pi. Desde golem-1.5.0, `.golem status` lo dice en su última línea:
+  tiene que poner «audio to Next (I2S)».
 - Se ha ejecutado la línea del autoexec `.golem output golem` (o cualquier
   orden `.golem`), para que el Next recoja el sonido de la Pi.
 - El volumen de la tele o del amplificador conectados al HDMI del Next, y el

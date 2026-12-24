@@ -1,6 +1,7 @@
 """Checks .golem set (firmware SET_PARAM) in a Z80 simulator.
 
-1. parse_command accepts `set volume|fx|channels|thru|keys|bank [value]` (any case),
+1. parse_command accepts `set volume|fx|channels|thru|keys|loud`, `bank`,
+   `patch`, `cartridge [value]` and `channel <1-16> [engine|default]` (any case),
    setting golem_command = SET_PARAM, golem_value = parameter and
    golem_value2 = value (7F without one), and rejects near misses.
 2. send_golem_control sends F0 7D 47 4C 4D 01 tt 05 pp vv F7 and accepts the
@@ -10,11 +11,19 @@
 4. The one-line usage names every command and points to `.guide golem`.
 5. `save` and `save clear` set SAVE 00/01; the other Golem control commands,
    which now share one ending, still set their command and mode, and
-   `engine opl3` selects engine 2.
-6. `.golem status` names the OPL3 engine and, with it active, asks for the bank.
+   `engine opl3` selects engine 2, `engine minisynth` 3, `engine dx7` 4 and
+   `engine drums` 5.
+6. `.golem status` names the OPL3 engine and, with it active, asks for the bank;
+   the same for MiniSynth and its patch, and for DX7 its cartridge (if there
+   is one) and patch.
+6b. `.golem audio [next|jack|hdmi]` parses (7F without a word) and
+   golem_audio asks for the route (SET_PARAM 9 7F), sets only a different
+   one, prints the route and ends with the restart message after a change.
 7. `play FILE BANK` keeps the bank (0-127) for play and rejects near misses;
    before playing, select_engine sends SET_PARAM 5 with it, and nothing
    without one.
+8. The file is 8K plus the overlay; load_overlay reads it whole into the
+   work bank (M_GETHANDLE, F_READ) and fails on a short file or no handle.
 
     python3 tools/ci/test_golem_set.py --sjasmplus /tmp/sjasmplus/sjasmplus --skoolkit /tmp/skoolkit
 """
@@ -66,7 +75,12 @@ call_printed = []
 
 
 def call(entry, mem, regs=None, replies=b""):
-    """Runs entry until it returns; rst $08 driver calls are served here."""
+    """Runs entry until it returns; rst $08 driver calls are served here.
+    replies: the bytes to read, or a list of them, one per write (for
+    several exchanges, each answer only after its request)."""
+    queued = list(replies) if isinstance(replies, list) else []
+    if queued:
+        replies = b""
     mem[0x0008] = 0xC9
     mem[0x0010] = 0xC9
     del call_printed[:]
@@ -86,6 +100,8 @@ def call(entry, mem, regs=None, replies=b""):
             hl = r[su.H] * 256 + r[su.L]; de = r[su.D] * 256 + r[su.E]
             if r[su.B] == FN_WRITE:
                 written += bytes(mem[hl:hl + de])
+                if queued and bytes(mem[hl:hl + de]).endswith(b"\xf7"):
+                    pending += queued.pop(0)
                 r[su.B], r[su.C] = de >> 8, de & 255
                 hl += de; r[su.H], r[su.L] = hl >> 8, hl & 255; r[su.D] = r[su.E] = 0
             elif r[su.B] == FN_READ:
@@ -99,9 +115,12 @@ def call(entry, mem, regs=None, replies=b""):
         steps += 1
         if steps > 200000:
             raise RuntimeError("no return")
+    global last_hl
+    last_hl = r[su.H] * 256 + r[su.L]
     return r[su.F] & 1, written
 
 
+last_hl = 0
 fails = 0
 
 
@@ -114,6 +133,8 @@ def check(ok, text):
 def fresh():
     mem = [0] * 65536
     mem[ORG:ORG + len(img)] = list(img)
+    # the overlay: what .GOLEM reads from its own file into the work bank
+    mem[sym["overlay_start"]:sym["overlay_start"] + len(img) - 0x2000] = list(img[0x2000:])
     return mem
 
 
@@ -133,7 +154,14 @@ for line, param, value in (("set volume 80", 0, 80), ("set volume 0", 0, 0), ("s
                            ("set thru on", 3, 1), ("set thru off", 3, 0), ("set  thru", 3, 0x7F),
                            ("set keys on", 4, 1), ("SET KEYS OFF", 4, 0), ("set keys", 4, 0x7F),
                            ("bank 72", 5, 72), ("BANK 0", 5, 0), ("bank 127", 5, 127), ("bank", 5, 0x7F), ("bank  79 ", 5, 79),
-                           ("set loud on", 6, 1), ("SET LOUD OFF", 6, 0), ("set loud", 6, 0x7F)):
+                           ("set loud on", 6, 1), ("SET LOUD OFF", 6, 0), ("set loud", 6, 0x7F),
+                           ("patch 0", 7, 0), ("PATCH 47", 7, 47), ("patch", 7, 0x7F), ("patch  12 ", 7, 12),
+                           ("channel 1 minisynth", 0x10, 3), ("channel 10 fluidsynth", 0x19, 1),
+                           ("CHANNEL 16 DEFAULT", 0x1F, 0x0F), ("channel 2", 0x11, 0x7F), ("channel 3 opl3", 0x12, 2),
+                           ("channel 4 mt32", 0x13, 0), ("Channel 5 OPL3:print", 0x14, 2), ("channel  12  mt32 ", 0x1B, 0),
+                           ("cartridge 3", 8, 3), ("CARTRIDGE 0", 8, 0), ("cartridge 127", 8, 127), ("cartridge", 8, 0x7F),
+                           ("channel 2 dx7", 0x11, 4), ("Channel 3 DX7", 0x12, 4), ("channel 4 default", 0x13, 0x0F),
+                           ("channel 10 drums", 0x19, 5), ("CHANNEL 11 DRUMS", 0x1A, 5)):
     carry, mem = parse(line)
     got = (carry, mem[sym["command_mode"]], mem[sym["golem_command"]], mem[sym["golem_value"]],
            mem[sym["golem_value2"]])
@@ -141,7 +169,13 @@ for line, param, value in (("set volume 80", 0, 80), ("set volume 0", 0, 0), ("s
 
 for line in ("set volume 101", "set volume 256", "set vol 80", "set volume x", "set volume 80 1",
              "set fx maybe", "set fx o", "set fx onn", "set channels alternate", "set channels 1",
-             "set thru bridge", "set key on", "set keys 1", "bank on", "bank 128", "bank 300", "set bank 72", "set bank", "banks 1", "set loud 1", "set loudness on", "set banks 1", "set", "set ", "setx volume", "set gain 1", "se volume 1"):
+             "set thru bridge", "set key on", "set keys 1", "bank on", "bank 128", "bank 300", "set bank 72", "set bank", "banks 1", "set loud 1", "set loudness on", "set banks 1", "set", "set ", "setx volume", "set gain 1", "se volume 1",
+             "patch on", "patch 128", "patches 1", "pat 1", "set patch 1",
+             "channel", "channel 0 opl3", "channel 17 opl3", "channel 1 organ", "channel 1 opl33",
+             "channel x opl3", "chan 1 opl3", "channel1 opl3", "channel 1 opl3 2", "channel 1 defaults",
+             "channel 1 m", "engine default", "cartridge 128", "cartridge on", "cart 1", "cartridges 1",
+             "set cartridge 1", "channel 1 dx", "channel 1 dx77", "channel 1 d", "channel 1 dx7 1",
+             "channel 1 drum", "channel 1 drumsx", "channel 1 dr"):
     carry, _ = parse(line)
     check(carry == 0, f"'{line}' rejected")
 
@@ -224,13 +258,19 @@ for param, value, want in ((0, 80, b"volume 80"), (0, 0, b"volume 0"), (0, 100, 
                            (1, 0, b"fx off"), (1, 1, b"fx on"), (2, 0, b"channels std"),
                            (2, 1, b"channels alt"), (3, 0, b"thru off"), (3, 1, b"thru on"),
                            (4, 1, b"keys on"), (4, 0, b"keys off"),
-                           (5, 72, b"bank 72"), (5, 0, b"bank 0"), (6, 1, b"loud on"), (6, 0, b"loud off")):
+                           (5, 72, b"bank 72"), (5, 0, b"bank 0"), (6, 1, b"loud on"), (6, 0, b"loud off"),
+                           (7, 5, b"patch 5"), (7, 47, b"patch 47"),
+                           (0x19, 1, b"channel 10 fluidsynth"), (0x10, 0x0F, b"channel 1 default"),
+                           (0x1F, 3, b"channel 16 minisynth"), (0x11, 0, b"channel 2 mt32"), (0x12, 2, b"channel 3 opl3"),
+                           (8, 3, b"cartridge 3"), (8, 127, b"cartridge 127"), (0x11, 4, b"channel 2 dx7"),
+                           (0x19, 5, b"channel 10 drums"), (0x12, 6, b"channel 3 -")):
     got = shown(param, value)
     check(got == b"\rGolem: " + want + b"\r", f"prints {got!r}")
 
 mem = fresh()
-text = bytes(mem[sym["msg_usage"]:sym["msg_usage"] + 120]).split(b"\0")[0]
-words = (b"play", b"note", b"status", b"engine", b"rom", b"soundfont", b"bank", b"output", b"usb", b"set", b"reset")
+text = bytes(mem[sym["msg_usage"]:sym["msg_usage"] + 160]).split(b"\0")[0]
+words = (b"play", b"note", b"status", b"engine", b"rom", b"soundfont", b"bank", b"patch", b"cartridge", b"channel",
+         b"output", b"usb", b"set", b"reset", b"audio")
 check(all(w in text for w in words) and b".guide golem" in text, f"usage {text!r}")
 
 # 5. save, and the shared ending of the control commands
@@ -244,21 +284,31 @@ for line in ("sav", "savex", "save clea", "save clearx", "save off", "save clear
     check(carry == 0, f"'{line}' rejected")
 for line, mode, command, value in (("engine mt32", 3, 0x01, 0), ("engine fluidsynth", 3, 0x01, 1),
                                    ("engine opl3", 3, 0x01, 2), ("ENGINE OPL3", 3, 0x01, 2),
+                                   ("engine minisynth", 3, 0x01, 3), ("Engine MiniSynth", 3, 0x01, 3),
+                                   ("engine dx7", 3, 0x01, 4), ("ENGINE DX7", 3, 0x01, 4),
+                                   ("engine drums", 3, 0x01, 5), ("Engine Drums", 3, 0x01, 5),
+                                   ("engine mt32:print", 3, 0x01, 0),
                                    ("soundfont 7", 4, 0x03, 7), ("rom cm32l", 5, 0x02, 2),
                                    ("rom old", 5, 0x02, 0), ("usb bridge", 7, 0x04, 2), ("usb", 7, 0x04, 0x7F)):
     carry, mem = parse(line)
     got = (carry, mem[sym["command_mode"]], mem[sym["golem_command"]], mem[sym["golem_value"]])
     check(got == (1, mode, command, value), f"'{line}' still -> mode {mode} command {command:02X} {value:02X}")
-for line in ("engine mt32 x", "soundfont 7 7", "rom new old", "engine", "engine opl", "engine opl33", "engine o"):
+for line in ("engine mt32 x", "soundfont 7 7", "rom new old", "engine", "engine opl", "engine opl33", "engine o",
+             "engine mini", "engine minisynthx", "engine m", "engine mi", "engine dx", "engine d", "engine dx70",
+             "engine defaul", "engine drum", "engine drumsx", "engine dr"):
     carry, _ = parse(line)
     check(carry == 0, f"'{line}' rejected")
 
 # 6. Status names the OPL3 engine
 def status_text(engine, availability):
-    def setup(mem):
-        g = sym["golem_status"]
-        mem[g:g + 7] = [0x7F, 0, availability, engine, 0x7F, 0x7F, 0x7F]
-    return printed(sym["print_golem_status"], setup)
+    # The audio query that ends it (SET_PARAM 9 7F, transaction 1): an old
+    # firmware's "invalid parameter", so no audio line
+    mem = fresh()
+    g = sym["golem_status"]
+    mem[g:g + 7] = [0x7F, 0, availability, engine, 0x7F, 0x7F, 0x7F]
+    s = sym["saved_sp"]; mem[s], mem[s + 1] = 0xEFFE & 255, 0xEFFE >> 8
+    call(sym["print_golem_status"], mem, replies=HEADER + bytes([0x01, 0x42, SET_PARAM, 0x04, 0xF7]))
+    return bytes(call_printed)
 
 
 # With OPL3 active, a second exchange asks for the bank (SET_PARAM 5 7F)
@@ -271,10 +321,139 @@ carry, written = call(sym["print_golem_status"], mem,
                       replies=HEADER + bytes([0x11, 0x40, SET_PARAM, 0xF7])
                       + HEADER + bytes([0x11, 0x41, SET_PARAM, 5, 72, 0xF7]))
 text = bytes(call_printed)
-check(written == HEADER + bytes([0x11, SET_PARAM, 5, 0x7F, 0xF7]), f"bank query {written.hex(' ').upper()}")
+check(written.startswith(HEADER + bytes([0x11, SET_PARAM, 5, 0x7F, 0xF7])), f"bank query {written.hex(' ').upper()}")
 check(text.startswith(b"\rGolem: engine OPL3; bank 72; no MT32 ROM"), f"status with the bank: {text!r}")
 got = status_text(0x7F, 0)
 check(got.startswith(b"\rGolem: engine none;"), f"status with no engine: {got!r}")
+
+# With MiniSynth active, the same for its patch (SET_PARAM 7 7F)
+mem = fresh()
+mem[g:g + 7] = [0x7F, 0, 8, 3, 0x7F, 0x7F, 0x7F]
+mem[sym["golem_transaction"]] = 0x10
+mem[s_], mem[s_ + 1] = 0xEFFE & 255, 0xEFFE >> 8
+carry, written = call(sym["print_golem_status"], mem,
+                      replies=HEADER + bytes([0x11, 0x40, SET_PARAM, 0xF7])
+                      + HEADER + bytes([0x11, 0x41, SET_PARAM, 7, 5, 0xF7]))
+text = bytes(call_printed)
+check(written.startswith(HEADER + bytes([0x11, SET_PARAM, 7, 0x7F, 0xF7])), f"patch query {written.hex(' ').upper()}")
+check(text.startswith(b"\rGolem: engine MiniSynth; patch 5; no MT32 ROM"), f"status with the patch: {text!r}")
+
+# With DX7 active, its cartridge (SET_PARAM 8 7F) then its patch (SET_PARAM 7 7F)
+mem = fresh()
+mem[g:g + 7] = [0x7F, 0, 16, 4, 0x7F, 0x7F, 0x7F]
+mem[sym["golem_transaction"]] = 0x10
+mem[s_], mem[s_ + 1] = 0xEFFE & 255, 0xEFFE >> 8
+carry, written = call(sym["print_golem_status"], mem,
+                      replies=[HEADER + bytes([0x11, 0x40, SET_PARAM, 0xF7])
+                               + HEADER + bytes([0x11, 0x41, SET_PARAM, 8, 2, 0xF7]),
+                               HEADER + bytes([0x12, 0x40, SET_PARAM, 0xF7])
+                               + HEADER + bytes([0x12, 0x41, SET_PARAM, 7, 37, 0xF7])])
+text = bytes(call_printed)
+check(written.startswith(HEADER + bytes([0x11, SET_PARAM, 8, 0x7F, 0xF7]) + HEADER + bytes([0x12, SET_PARAM, 7, 0x7F, 0xF7])),
+      f"cartridge and patch queries {written.hex(' ').upper()}")
+check(text.startswith(b"\rGolem: engine DX7; cartridge 2; patch 37; no MT32 ROM"), f"status with DX7: {text!r}")
+
+# No cartridge on the card: the first query fails (05), only the patch
+mem = fresh()
+mem[g:g + 7] = [0x7F, 0, 16, 4, 0x7F, 0x7F, 0x7F]
+mem[sym["golem_transaction"]] = 0x10
+mem[s_], mem[s_ + 1] = 0xEFFE & 255, 0xEFFE >> 8
+carry, written = call(sym["print_golem_status"], mem,
+                      replies=[HEADER + bytes([0x11, 0x42, SET_PARAM, 0x05, 0xF7]),
+                               HEADER + bytes([0x12, 0x40, SET_PARAM, 0xF7])
+                               + HEADER + bytes([0x12, 0x41, SET_PARAM, 7, 0, 0xF7])])
+text = bytes(call_printed)
+check(text.startswith(b"\rGolem: engine DX7; patch 0; no MT32 ROM"), f"status with DX7, no cartridge: {text!r}")
+
+# With the drums active, the kit (SET_PARAM 7 7F)
+mem = fresh()
+mem[g:g + 7] = [0x7F, 0, 32, 5, 0x7F, 0x7F, 0x7F]
+mem[sym["golem_transaction"]] = 0x10
+mem[s_], mem[s_ + 1] = 0xEFFE & 255, 0xEFFE >> 8
+carry, written = call(sym["print_golem_status"], mem,
+                      replies=[HEADER + bytes([0x11, 0x40, SET_PARAM, 0xF7])
+                               + HEADER + bytes([0x11, 0x41, SET_PARAM, 7, 2, 0xF7])])
+text = bytes(call_printed)
+check(written.startswith(HEADER + bytes([0x11, SET_PARAM, 7, 0x7F, 0xF7])), f"kit query {written.hex(' ').upper()}")
+check(text.startswith(b"\rGolem: engine Drums; kit 2; no MT32 ROM"), f"status with the drums: {text!r}")
+
+# The second line: where the Pi sends its audio (SET_PARAM 9 7F)
+def status_audio(value, reply=None):
+    mem = fresh()
+    mem[g:g + 7] = [0x7F, 0, 2, 1, 0x7F, 0, 0]          # FluidSynth, SoundFont 0
+    mem[sym["golem_transaction"]] = 0x20
+    mem[s_], mem[s_ + 1] = 0xEFFE & 255, 0xEFFE >> 8
+    carry, written = call(sym["print_golem_status"], mem,
+                          replies=reply or [HEADER + bytes([0x21, 0x40, SET_PARAM, 0xF7])
+                                            + HEADER + bytes([0x21, 0x41, SET_PARAM, 9, value, 0xF7]),
+                                            HEADER + bytes([0x22, 0x42, SET_PARAM, 0x04, 0xF7])])   # no CPU readings
+    return carry, written, bytes(call_printed), mem
+
+
+carry, written, text, mem = status_audio(2)
+check(written == HEADER + bytes([0x21, SET_PARAM, 9, 0x7F, 0xF7]) + HEADER + bytes([0x22, SET_PARAM, 0x0A, 0x7F, 0xF7]),
+      f"audio query, then the CPU one {written.hex(' ').upper()}")
+check(text.endswith(b"; SoundFont 0\rGolem: audio to Next (I2S)") and carry == 0, f"status, I2S: {text!r}")
+for value, want in ((0, b"audio to Pi jack (PWM)"), (1, b"audio to Pi HDMI"),
+                    (4, b"audio to Pi jack (PWM); Next sound in"), (5, b"audio to Pi HDMI; Next sound in"),
+                    (3, b"audio to -")):
+    _, _, text, _ = status_audio(value)
+    check(text.endswith(b"\rGolem: " + want), f"status, audio {value}: {text!r}")
+_, _, text, _ = status_audio(0, reply=HEADER + bytes([0x21, 0x42, SET_PARAM, 0x04, 0xF7]))
+check(text.endswith(b"; SoundFont 0"), f"older firmware: no audio line {text!r}")
+
+# The CPU line: SET_PARAM 0A-0E, one query each (transactions 22-26)
+readings = ((0x0A, 60), (0x0B, 23), (0x0C, 61), (0x0D, 52), (0x0E, 0))
+cpu_replies = [HEADER + bytes([0x21, 0x40, SET_PARAM, 0xF7]) + HEADER + bytes([0x21, 0x41, SET_PARAM, 9, 2, 0xF7])]
+for t, (param, value) in enumerate(readings, 0x22):
+    cpu_replies.append(HEADER + bytes([t, 0x40, SET_PARAM, 0xF7]) + HEADER + bytes([t, 0x41, SET_PARAM, param, value, 0xF7]))
+carry, written, text, mem = status_audio(2, reply=cpu_replies)
+check(text.endswith(b"\rGolem: audio to Next (I2S)\rGolem: CPU 1500 MHz; load 23% (peak 61%); 52 C; gaps 0")
+      and carry == 0 and last_hl == sym["msg_crlf"], f"status, CPU line: {text!r}")
+check(all(bytes([SET_PARAM, p, 0x7F]) in written for p, _ in readings),
+      "status queries 0A-0E")
+
+# 6b. .golem audio [next|jack|hdmi]: SET_PARAM 9, query first, set only a new route
+CMD_AUDIO = 11
+for line, choice in (("audio", 0x7F), ("audio next", 2), ("AUDIO JACK", 4), ("audio hdmi", 5),
+                     ("Audio  Hdmi ", 5), ("audio next:print", 2)):
+    carry, mem = parse(line)
+    got = (carry, mem[sym["command_mode"]], mem[sym["audio_choice"]])
+    check(got == (1, CMD_AUDIO, choice), f"'{line.strip()}' -> audio {choice:02X}: {got}")
+for line in ("audio x", "audio nex", "audio hdmi 1", "audi next", "audio jacks", "audioo", "audio i2s", "audio pwm"):
+    carry, _ = parse(line)
+    check(carry == 0, f"'{line}' rejected")
+
+
+def audio(choice, current, set_reply=None, query_reply=None):
+    mem = fresh()
+    mem[sym["audio_choice"]] = choice
+    mem[sym["golem_transaction"]] = 0x20
+    q = query_reply or HEADER + bytes([0x21, 0x40, SET_PARAM, 0xF7]) + HEADER + bytes([0x21, 0x41, SET_PARAM, 9, current, 0xF7])
+    s = set_reply or HEADER + bytes([0x22, 0x40, SET_PARAM, 0xF7]) + HEADER + bytes([0x22, 0x41, SET_PARAM, 9, choice, 0xF7])
+    carry, written = call(sym["golem_audio"], mem, replies=[q, s])
+    return carry, written, bytes(call_printed)
+
+
+QUERY9 = HEADER + bytes([0x21, SET_PARAM, 9, 0x7F, 0xF7])
+carry, written, text = audio(0x7F, 2)
+check(carry == 0 and written == QUERY9 and text == b"\rGolem: audio to Next (I2S)" and last_hl == sym["msg_crlf"],
+      f"audio: reports only {written.hex(' ').upper()} {text!r}")
+carry, written, text = audio(2, 2)
+check(carry == 0 and written == QUERY9 and last_hl == sym["msg_crlf"], f"audio next with next in use: nothing set {written.hex(' ').upper()}")
+for choice, current, want in ((5, 2, b"audio to Pi HDMI; Next sound in"), (4, 2, b"audio to Pi jack (PWM); Next sound in"),
+                              (2, 5, b"audio to Next (I2S)")):
+    carry, written, text = audio(choice, current)
+    check(carry == 0 and written == QUERY9 + HEADER + bytes([0x22, SET_PARAM, 9, choice, 0xF7]),
+          f"audio {choice:02X} from {current:02X}: query, then set {written.hex(' ').upper()}")
+    check(text == b"\rGolem: " + want and last_hl == sym["msg_audio_restart"], f"audio {choice:02X}: {text!r}, restart message")
+carry, written, text = audio(5, 2, set_reply=HEADER + bytes([0x22, 0x40, SET_PARAM, 0xF7]) + HEADER + bytes([0x22, 0x42, SET_PARAM, 0x06, 0xF7]))
+check(carry == 1 and text == b"", f"audio: the Pi cannot save it: carry, nothing printed {text!r}")
+carry, written, text = audio(5, 2, query_reply=HEADER + bytes([0x21, 0x42, SET_PARAM, 0x04, 0xF7]))
+check(carry == 1 and written == QUERY9 and text == b"", "audio: older firmware refuses the query: carry, nothing set")
+mem = fresh()
+text = bytes(mem[sym["msg_audio_restart"]:sym["msg_audio_restart"] + 40]).split(b"\0")[0]
+check(text == b"\x01the Pi restarts: wait for it\r", f"restart message {text!r}")
 
 # 7. play FILE BANK
 for line, name, bank in (("play song.mid", b"song.mid", 0xFF), ("play song.mid 58", b"song.mid", 58),
@@ -328,4 +507,54 @@ mem[sym["driver_caps"]] = 0x02
 mem[sym["note_channel"]] = 0xFF
 carry, written = call(sym["note_default_channel"], mem)
 check(mem[sym["note_channel"]] == 0, f"waiting for the answer: already channel 1 ({mem[sym['note_channel']]})")
+
+# 8. load_overlay: the rest of the dot's file (after its first 8K) into the
+# work bank, through M_GETHANDLE and F_READ
+M_GETHANDLE, F_READ = 0x8D, 0x9D
+
+
+def run_loader(file_rest, handle_ok=True):
+    """Runs load_overlay; rst $08 serves M_GETHANDLE and F_READ from file_rest."""
+    mem = [0] * 65536
+    mem[ORG:ORG + 0x2000] = list(img[:0x2000])  # only the first 8K is loaded
+    mem[0x0008] = 0xC9
+    sim = Simulator(mem); sim.set_tracer(Ports())
+    r = sim.registers
+    r[su.SP] = 0xF000 - 2; mem[0xEFFE], mem[0xEFFF] = RET & 255, RET >> 8
+    r[su.PC] = sym["load_overlay"]
+    rest, calls, steps = bytearray(file_rest), [], 0
+    while r[su.PC] != RET:
+        if r[su.PC] == 0x0008:
+            sp = r[su.SP]; ret = mem[sp] + 256 * mem[sp + 1]
+            call_no = mem[ret]; calls.append(call_no)
+            ret += 1
+            mem[sp], mem[sp + 1] = ret & 255, ret >> 8
+            if call_no == M_GETHANDLE:
+                r[su.A] = 7
+                r[su.F] = (r[su.F] & ~1) | (0 if handle_ok else 1)
+            elif call_no == F_READ:
+                hl = r[su.H] * 256 + r[su.L]; bc = r[su.B] * 256 + r[su.C]
+                n = min(bc, len(rest)) if r[su.A] == 7 else 0
+                mem[hl:hl + n] = list(rest[:n]); del rest[:n]
+                r[su.B], r[su.C] = n >> 8, n & 255
+                r[su.F] &= ~1
+        sim.run()
+        steps += 1
+        if steps > 200000:
+            raise RuntimeError("no return")
+    return r[su.F] & 1, mem, calls
+
+
+overlay = img[0x2000:]
+size = sym["overlay_size"]
+check(len(img) == 0x2000 + size and size > 0, f"the file: 8K, then the overlay ({size} bytes)")
+check(sym["base_end"] <= ORG + 0x2000, f"the first part ends at ${sym['base_end']:04X}, inside 8K")
+carry, mem, calls = run_loader(overlay)
+o = sym["overlay_start"]
+check(carry == 0 and calls == [M_GETHANDLE, F_READ] and bytes(mem[o:o + size]) == overlay,
+      "load_overlay reads the whole overlay to its address")
+carry, _, _ = run_loader(overlay[:-1])
+check(carry == 1, "a file one byte short: carry (error_overlay)")
+carry, _, calls = run_loader(overlay, handle_ok=False)
+check(carry == 1 and calls == [M_GETHANDLE], "no handle: carry, nothing read")
 sys.exit(1 if fails else 0)

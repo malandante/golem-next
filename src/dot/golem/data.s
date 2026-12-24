@@ -15,6 +15,7 @@ exit_failed:            db 0
 exit_message:           dw 0
 command_mode:           db 0
 output_choice:          db 0    ; .golem output: MT32_OUTPUT_*, $ff = report
+audio_choice:           db 0    ; .golem audio: GOLEM_AUDIO_*, GOLEM_PARAM_QUERY = report
 file_handle:            db 0
 file_open:              db 0
 driver_acquired:        db 0
@@ -101,7 +102,7 @@ filename:               ds 256
 
 msg_usage:
         db $0d,".golem play|note|status|engine|"
-        db "rom|soundfont|bank|output|usb|set|save|reset",$0d
+        db "rom|soundfont|bank|patch|cartridge|channel|output|usb|set|save|reset|audio",$0d
         db "Help: .guide golem",$0d,0
 ; Error reports: the last character carries bit 7 (NextZXOS convention).
 err_usage:
@@ -110,6 +111,8 @@ err_driver:
         db "Golem: GOLEM.DRV missing or incompat",'.'+$80
 err_no_rx:
         db "Golem: GOLEM.DRV has no RX (ABI 0.2",')'+$80
+err_overlay:
+        db "Golem: .dot file incomplet",'e'+$80
 err_memory:
         db "Golem: out of mem bank",'s'+$80
 err_not_found:
@@ -173,10 +176,46 @@ msg_gs_no_mt32:
         db "; no MT32 ROM",0
 msg_gs_bank:
         db "; bank ",0
+msg_gs_patch:
+        db "; patch ",0
+msg_gs_cartridge:
+        db "; cartridge ",0
+msg_gs_kit:
+        db "; kit ",0
 msg_gs_soundfont:
         db "; SoundFont ",0
 msg_gs_no_soundfont:
         db "; no SoundFont",0
+msg_gs_audio:
+        db PFX,"audio to ",0
+msg_gs_next_in:
+        db "; Next sound in",0
+msg_gs_cpu:
+        db PFX,"CPU ",0
+msg_gs_load:
+        db " MHz; load ",0
+msg_gs_peak:
+        db "% (peak ",0
+msg_gs_temp:
+        db "%); ",0
+msg_gs_gaps:
+        db " C; gaps ",0
+text_audio_pwm:
+        db "Pi jack (PWM)",0
+text_audio_hdmi:
+        db "Pi HDMI",0
+text_audio_i2s:
+        db "Next (I2S)",0
+msg_audio_restart:
+        db PFX,"the Pi restarts: wait for it",$0d,0
+kw_udio:
+        db "udio",0
+text_next:
+        db "next",0
+text_jack:
+        db "jack",0
+text_hdmi:
+        db "hdmi",0
 msg_crlf:
         db $0d,0
 text_engine_mt32:
@@ -185,6 +224,12 @@ text_engine_fluidsynth:
         db "FS",0
 text_engine_opl3:
         db "OPL3",0
+text_engine_minisynth:
+        db "MiniSynth",0
+text_engine_dx7:
+        db "DX7",0
+text_engine_drums:
+        db "Drums",0
 text_engine_none:
         db "none",0
 text_unknown:
@@ -204,10 +249,25 @@ kw_t32:
         db "t32",0
 kw_om:
         db "om",0
+kw_hannel:
+        db "hannel",0
+text_channel:
+        db "channel ",0
+text_default:
+        db "default",0
+; Engine names in GOLEM_SYNTH_* order (.golem channel prints them by number)
+text_mt32:
+        db "mt32",0
 text_fluidsynth:
         db "fluidsynth",0
 text_opl3:
         db "opl3",0
+text_minisynth:
+        db "minisynth",0
+text_dx7:
+        db "dx7",0
+text_drums:
+        db "drums",0
 text_old:
         db "old",0
 text_new:
@@ -260,6 +320,10 @@ text_bank:
         db "bank",0
 text_loud:
         db "loud",0
+text_patch:
+        db "patch",0
+text_cartridge:
+        db "cartridge",0
 text_std:
         db "std",0
 text_alt:

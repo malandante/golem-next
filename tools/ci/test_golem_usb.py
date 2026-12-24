@@ -103,6 +103,8 @@ def check(ok, text):
 def fresh():
     mem = [0] * 65536
     mem[ORG:ORG + len(img)] = list(img)
+    # the overlay: what .GOLEM reads from its own file into the work bank
+    mem[sym["overlay_start"]:sym["overlay_start"] + len(img) - 0x2000] = list(img[0x2000:])
     return mem
 
 
