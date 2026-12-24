@@ -29,6 +29,8 @@ sys.path.insert(0, args.skoolkit)
 sys.path.insert(0, str(args.repo / "tools/host"))
 from skoolkit.simulator import Simulator
 from skoolkit import simutils as su
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import z80n  # noqa: E402
 import gseq
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gparam_model import HEADER, ModelGolem
@@ -110,7 +112,7 @@ def run(longs, seed=1, jittery=False, golem=None, script=None):
                     page(value)
                 nr[sel[0]] = value
 
-    sim = Simulator(mem); sim.set_tracer(Ports()); r = sim.registers
+    sim = z80n.enable(Simulator(mem)); sim.set_tracer(Ports()); r = sim.registers
     out = bytearray()
     fifo = [0]
     rng = random.Random(seed)

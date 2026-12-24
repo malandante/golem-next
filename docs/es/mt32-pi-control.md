@@ -68,6 +68,7 @@ vigente. Con valor `7F` no cambia nada y el cliente acepta cualquier valor.
 | keys | `04` | 0/1 | la entrada USB-MIDI también hacia el Next por el UART |
 | bank | `05` | 0–127 | banco del motor OPL3: 0–78 incluidos, 79 en adelante los `.wopl` de `SD:opl3/` (firmware golem-1.2.0) |
 | loud | `06` | 0/1 | sube el sintetizador con un limitador (firmware golem-1.2.0) |
+| audio | `09` | `00`, `01`, `02`, `04`, `05` | la ruta del sonido: bits 0–1 `output_device`, 0 PWM (su minijack), 1 su HDMI, 2 I²S (de vuelta al Next); bit 2, el sonido del Next mezclado (`next_input`; no con I²S: `06` recibe `04`). Una ruta nueva se guarda en `golem-audio.cfg` y la Pi se reinicia unos 250 ms después de `READY` (firmware golem-1.5.0) |
 
 Con `keys` el firmware manda al Next, por el mismo UART que las respuestas
 Golem, los mensajes de canal, los de sistema común y los SysEx que llegan por

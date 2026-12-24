@@ -4,20 +4,26 @@ MIDI driver, dot commands and music libraries for the **ZX Spectrum Next**.
 
 The Next sends MIDI over its UART to a **Golem**: a Raspberry Pi 3 or 4,
 outside the Next, running the Golem firmware (based on mt32-pi). The Golem
-plays it with one of three engines and sends the audio back to the Next over
-I²S, so it comes out of the Next's own outputs:
+plays it with six engines, several at once if you like (one per MIDI
+channel), and sends the audio back to the Next over I²S, so it comes out of
+the Next's own outputs:
 
 - **MT-32 / CM-32L** (Munt), for the Roland soundtracks of the PC classics;
 - **General MIDI** (FluidSynth, with any SoundFont);
 - **OPL3** (libADLMIDI with Nuked OPL3), the AdLib / Sound Blaster FM sound,
-  with 79 banks and your own.
+  with 79 banks and your own;
+- **MiniSynth**, a virtual analogue synthesiser;
+- **DX7** (FM, with your own cartridges);
+- **a drum machine**, with its own analogue-style kit and your own WAV kits.
 
 ## What is in it
 
 - **`GOLEM.DRV`**: a NextZXOS driver any program can call (`M_DRVAPI`): MIDI
   out and in, and the Golem's replies.
-- **`.GOLEM`**: plays MIDI files and test notes, chooses the engine, ROM set,
-  SoundFont and OPL3 bank, and shows the Golem's status. **`.MT32`**, **`.GM`**
+- **`.GOLEM`**: plays MIDI files and test notes, chooses the engine (or one
+  per MIDI channel), ROM set, SoundFont, OPL3 bank, MiniSynth patch and DX7
+  cartridge, where the Pi sends the sound, and shows the Golem's status and
+  how hard it is working. **`.MT32`**, **`.GM`**
   and **`.OPL3`** do the same, switching the Golem to that engine first.
 - **`.GSQ`** and the **GSEQ library**: precompiled music for games, with
   loops, pause and sound effects, from assembler or ZX Basic.
@@ -39,6 +45,8 @@ I²S, so it comes out of the Next's own outputs:
 - **Quick start** (the Golem Link, the cards, the first sound):
   [English](docs/user/quickstart.md) · [español](docs/user/inicio-rapido.md).
 - **User guide:** [English](docs/user/guide.md) · [español](docs/user/guia.md).
+- **The sound engines** (MT-32, FluidSynth, OPL3, MiniSynth, DX7, drums and the mixer):
+  [English](docs/user/engines.md) · [español](docs/user/motores.md).
 - **Programmer's guide:** [music and MIDI in your own programs](docs/programming.md)
   (BASIC, ZX Basic, assembler).
 - **Release notes:** [RELEASE_NOTES.md](RELEASE_NOTES.md) · **Roadmap:**

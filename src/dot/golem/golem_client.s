@@ -439,12 +439,30 @@ print_golem_status:
         ld hl,text_engine_opl3
         dec a
         jr z,.engine
+        ld hl,text_engine_minisynth
+        dec a
+        jr z,.engine
+        ld hl,text_engine_dx7
+        dec a
+        jr z,.engine
+        ld hl,text_engine_drums
+        dec a
+        jr z,.engine
         ld hl,text_engine_none
 .engine:
         call print_z
         ld a,(golem_status+3)
         cp GOLEM_SYNTH_OPL3
         call z,print_opl3_bank
+        ld a,(golem_status+3)
+        cp GOLEM_SYNTH_MINISYNTH
+        call z,print_minisynth_patch
+        ld a,(golem_status+3)
+        cp GOLEM_SYNTH_DX7
+        call z,print_dx7_voice
+        ld a,(golem_status+3)
+        cp GOLEM_SYNTH_DRUMS
+        call z,print_drum_kit
         ld a,(golem_status+2)
         bit 0,a
         ld hl,msg_gs_no_mt32
@@ -488,12 +506,120 @@ print_golem_status:
         jr .last
 .number:
         call print_dec
+        jr .end
+.last:
+        call print_z
+.end:
+        call print_audio_output
+        call nc,print_cpu
+        or a
+        ret
+
+; A second line, "audio to Next (I2S)" etc. (SET_PARAM 9 query, firmware
+; 1.5), so a wrong output_device shows without taking out the Pi's card.
+; Nothing if the query fails (older firmware). Returns HL = msg_crlf, the
+; closing message.
+print_audio_output:
+        ld a,GOLEM_PARAM_AUDIO
+        call query_param
+        ld hl,msg_crlf
+        ret c
+; The same line from the route in golem_status+1.
+print_audio_value:
+        ld hl,msg_gs_audio
+        call print_z
+        ld a,(golem_status+1)
+        and 3
+        ld hl,text_audio_pwm
+        jr z,.out
+        ld hl,text_audio_hdmi
+        dec a
+        jr z,.out
+        ld hl,text_audio_i2s
+        dec a
+        jr z,.out
+        ld hl,text_unknown
+.out:
+        call print_z
+        ld a,(golem_status+1)
+        bit 2,a
+        ld hl,msg_crlf
+        ret z
+        ld hl,msg_gs_next_in
+        call print_z
+        ld hl,msg_crlf
+        ret
+
+; A third line, "Golem: CPU 1500 MHz; load 23% (peak 61%); 52 C; gaps 0"
+; (SET_PARAM 0A-0E queries, firmware 1.5): the CPU clock (in 25 MHz steps),
+; the audio core's load now and its highest since the last status, the
+; temperature, and the times the sound ran dry since the last status. Nothing
+; if the first query fails. Returns HL = msg_crlf.
+print_cpu:
+        ld a,GOLEM_PARAM_CPU
+        call query_param
+        ld hl,msg_crlf
+        ret c
+        ld hl,msg_gs_cpu
+        call print_z
+        ld a,(golem_status+1)   ; HL = steps x 25
+        ld l,a
+        ld h,0
+        ld d,h
+        ld e,l
+        add hl,hl
+        add hl,hl
+        add hl,hl
+        ld b,h
+        ld c,l                  ; x 8
+        add hl,hl               ; x 16
+        add hl,bc               ; x 24
+        add hl,de               ; x 25
+        call print_dec
+        ld a,GOLEM_PARAM_LOAD
+        ld hl,msg_gs_load
+        call print_param
+        ld a,GOLEM_PARAM_PEAK
+        ld hl,msg_gs_peak
+        call print_param
+        ld a,GOLEM_PARAM_TEMP
+        ld hl,msg_gs_temp
+        call print_param
+        ld a,GOLEM_PARAM_GAPS
+        ld hl,msg_gs_gaps
+        call print_param
         ld hl,msg_crlf
         or a
         ret
-.last:
-        call print_z
-        ld hl,msg_crlf
+
+; .golem audio (SET_PARAM 9, firmware golem-1.5.0): asks for the route in use
+; and, if audio_choice is another one, sets it; the Pi saves it and restarts.
+; Prints "Golem: audio to ..."; returns HL = the closing message, msg_crlf, or
+; msg_audio_restart after a change. Carry: the exchange failed.
+golem_audio:
+        ld a,GOLEM_PARAM_AUDIO
+        call query_param
+        ret c
+        ld a,(audio_choice)
+        cp GOLEM_PARAM_QUERY
+        jr z,.show
+        ld hl,golem_status+1
+        cp (hl)
+        jr z,.show              ; already in use: nothing to change
+        ld (golem_value2),a     ; golem_command, golem_value: as the query
+        ld hl,golem_transaction
+        ld a,(hl)
+        inc a
+        and $7f
+        ld (hl),a
+        call send_golem_control ; READY echoes the new route
+        ret c
+        call print_audio_value
+        ld hl,msg_audio_restart
+        or a
+        ret
+.show:
+        call print_audio_value
         or a
         ret
 
@@ -501,10 +627,42 @@ print_golem_status:
 ; STATUS has no room for it in its seven bytes, and old clients expect seven.
 ; The reply only overwrites golem_status+0/1. Prints nothing if it fails.
 print_opl3_bank:
+        ld a,GOLEM_PARAM_BANK
+        ld hl,msg_gs_bank
+        jr print_param
+; With the drums active, "; kit N" (SET_PARAM 7 query).
+print_drum_kit:
+        ld a,GOLEM_PARAM_PATCH
+        ld hl,msg_gs_kit
+        jr print_param
+; With DX7 active, "; cartridge N; patch N" (SET_PARAM 8 and 7 queries; no
+; cartridge on the card: the first fails and prints nothing).
+print_dx7_voice:
+        ld a,GOLEM_PARAM_CARTRIDGE
+        ld hl,msg_gs_cartridge
+        call print_param
+; With MiniSynth active, "; patch N", the same way (SET_PARAM 7 query).
+print_minisynth_patch:
+        ld a,GOLEM_PARAM_PATCH
+        ld hl,msg_gs_patch
+; A = parameter, HL = its label.
+print_param:
+        push hl
+        call query_param
+        pop hl
+        ret c
+        call print_z
+        ld a,(golem_status+1)
+        ld l,a
+        ld h,0
+        jp print_dec
+
+; A = parameter: SET_PARAM query; its value in golem_status+1, carry if no
+; answer or an error.
+query_param:
+        ld (golem_value),a
         ld a,GOLEM_CMD_SET_PARAM
         ld (golem_command),a
-        ld a,GOLEM_PARAM_BANK
-        ld (golem_value),a
         ld a,GOLEM_PARAM_QUERY
         ld (golem_value2),a
         ld hl,golem_transaction
@@ -514,14 +672,7 @@ print_opl3_bank:
         ld (hl),a
         ld a,GOLEM_ACCEPT_FRAMES
         ld (golem_accept_wait),a
-        call send_golem_control
-        ret c
-        ld hl,msg_gs_bank
-        call print_z
-        ld a,(golem_status+1)
-        ld l,a
-        ld h,0
-        jp print_dec
+        jp send_golem_control
 
 ; Prints HL (0-65535) in decimal without leading zeros.
 print_dec:

@@ -27,6 +27,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 ZIP_DATE = (2026, 1, 1, 0, 0, 0)
 DOTS = ("GOLEM", "MT32", "GM", "OPL3", "GSQ", "MIDIMON", "GPARAM")
+GOLEM_DOTS = ("GOLEM", "MT32", "GM", "OPL3")  # one source, with an overlay
 SLOTS = ("4000", "6000", "8000", "A000", "C000", "E000")
 DOCS = {
     "docs/quickstart.md": "docs/user/quickstart.md",
@@ -41,6 +42,8 @@ DOCS = {
     "docs/guide.md": "docs/user/guide.md",
     "docs/programming.md": "docs/programming.md",
     "docs/guia.md": "docs/user/guia.md",
+    "docs/engines.md": "docs/user/engines.md",
+    "docs/motores.md": "docs/user/motores.md",
     "docs/gseq.md": "docs/m6-gseq.md",
     "docs/driver-api.md": "docs/driver-api.md",
     "docs/golem-protocol.md": "docs/mt32-pi-control.md",
@@ -86,7 +89,8 @@ Golem (Raspberry Pi with the Golem firmware, based on mt32-pi) or any MIDI
 synthesiser.
 
 Start here: docs/quickstart.md (in Spanish docs/inicio-rapido.md), from the
-cable to the first sound. Full guide: docs/guide.md (docs/guia.md).
+cable to the first sound. Full guide: docs/guide.md (docs/guia.md). The sound
+engines: docs/engines.md (docs/motores.md).
 
 Install:
 
@@ -171,7 +175,10 @@ def check(out: Path) -> None:
         sys.exit(f"GOLEM.DRV: {len(driver)} bytes, signature {driver[:4]!r}")
     for name in DOTS:
         size = (out / "dot" / name).stat().st_size
-        if not 0 < size <= 8192:
+        # .GOLEM and its aliases: 8K that NextZXOS loads, then the overlay the
+        # dot reads itself into its work bank ($6400 up to the 1K stack)
+        limit = 8192 + 0x7BF0 - 0x6400 if name in GOLEM_DOTS else 8192
+        if not 0 < size <= limit:
             sys.exit(f"{name}: {size} bytes")
     nex = (out / "apps" / "MT32ED.NEX").read_bytes()
     if nex[:4] != b"Next" or not 16384 < len(nex) < 65536:

@@ -27,7 +27,7 @@ transaction, `cc` the command and `rr` the kind of reply.
 | Command | Value | Request payload |
 | --- | ---: | --- |
 | `GET_STATUS` | `00` | none |
-| `SET_SYNTH` | `01` | `00` Munt, `01` FluidSynth, `02` OPL3 (firmware golem-1.2.0) |
+| `SET_SYNTH` | `01` | `00` Munt, `01` FluidSynth, `02` OPL3 (firmware golem-1.2.0), `03` MiniSynth, `04` DX7, `05` drums (firmware golem-1.5.0) |
 | `SET_ROM` | `02` | `00` old, `01` new, `02` CM-32L |
 | `SET_SOUNDFONT` | `03` | 14-bit index: low 7, high 7 |
 | `SET_USB_OUT` | `04` | `00` off, `01` on, `02` bridge, `7F` query only |
@@ -46,7 +46,7 @@ command, `04` invalid parameter, `05` resource not available and `06`
 operation failed.
 
 The `STATUS` payload holds the capabilities (low, high), which of Munt,
-FluidSynth and OPL3 are available (bits 0, 1 and 2), the active engine, the
+FluidSynth, OPL3, MiniSynth, DX7 and drums are available (bits 0-5), the active engine, the
 active ROM set and the SoundFont index (low, high). `7F` or `3FFF` means not
 available where that applies.
 
@@ -71,6 +71,10 @@ any value.
 | keys | `04` | 0/1 | the USB MIDI input also to the Next, through the UART |
 | bank | `05` | 0–127 | OPL3 engine bank: 0–78 built in, 79 on the `.wopl` files in `SD:opl3/` (firmware golem-1.2.0) |
 | loud | `06` | 0/1 | the synth louder, through a limiter (firmware golem-1.2.0) |
+| patch | `07` | 0–127 | the active engine's: with DX7, the program of all 16 channels (voice 0–31 of the cartridge and the three after it); with the drums, the kit of all 16 channels (0 the Golem's own, 1–31 the folders of `SD:drums/`); otherwise the MiniSynth patch 0–47, `SD:minisynth/patchN.txt` (firmware golem-1.5.0) |
+| cartridge | `08` | 0–127 | DX7 cartridge of all 16 channels, the `.syx` files of `SD:dx7/` in name order; `05` with none on the card (firmware golem-1.5.0) |
+| audio | `09` | `00`, `01`, `02`, `04`, `05` | the audio route: bits 0–1 `output_device`, 0 PWM (the Pi's jack), 1 the Pi's HDMI, 2 I²S (back to the Next); bit 2 the Next's own sound mixed in (`next_input`; not with I²S, `06` gets `04`). A new route is saved to `golem-audio.cfg` and the Pi restarts about 250 ms after `READY` (firmware golem-1.5.0) |
+| channel *n* | `10`–`1F` | `00`–`05`, `0F` | the mixer: engine of MIDI channel *n* (1–16), as `SET_SYNTH`, or `0F` the active engine; `05` if that engine is missing (firmware golem-1.5.0) |
 
 With `keys` the firmware sends to the Next, through the same UART as the
 Golem replies, the channel messages, system common messages and SysEx that

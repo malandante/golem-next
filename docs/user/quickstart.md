@@ -237,6 +237,8 @@ sound does not reach you:
 - The Pi must send its sound to the Next. In `mt32-pi.cfg`, section
   `[audio]`, the line must be `output_device = i2s` (it comes like that from
   golem-1.4.0). With `pwm` or `hdmi` the sound goes to the Pi's own outputs.
+  From golem-1.5.0, the last line of `.golem status` says so: it must read
+  "audio to Next (I2S)".
 - The autoexec line `.golem output golem` (or any `.golem` command) has run,
   so the Next takes the Pi's sound.
 - The volume of the TV or amplifier on the Next's HDMI, and the Golem's own

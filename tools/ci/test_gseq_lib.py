@@ -25,6 +25,8 @@ sys.path.insert(0, args.skoolkit)
 sys.path.insert(0, str(args.repo / "tools" / "host"))
 from skoolkit.simulator import Simulator
 from skoolkit import simutils as su
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import z80n  # noqa: E402
 import gseq
 
 RET = 0x7000
@@ -62,7 +64,7 @@ class Next:
         self.select = 0
         self.now = 0
         self.out = []          # (ms, bytes) of each WRITE
-        self.sim = Simulator(self.mem)
+        self.sim = z80n.enable(Simulator(self.mem))
         self.sim.set_tracer(self)
 
     # NextReg: a write to the window register maps a bank (or the caller's 0)

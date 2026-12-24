@@ -218,6 +218,20 @@ bank is mapped, because it may also be at `$6000-$7FFF`. On exit the caller's
 stack comes back before MMU 3 is restored and the bank freed. These limits are
 checked before acquiring the driver.
 
+Since December 2026 `.GOLEM` is larger than 8K. NextZXOS loads only a dot
+command's first 8K at `$2000` and leaves its file open just after them; the
+rest is an overlay that the command reads itself (`M_GETHANDLE`, `F_READ`)
+into the work bank at `$6400`, right after mapping it and before anything
+else. The first 8K keep everything that runs before the bank is mapped (the
+parse), after it is freed (the final message) or in `cleanup` (which also
+runs when the overlay could not be read): the parser, memory, the Golem
+client, transport and data. The overlay is the play engine: the reader, the
+SMF parser, the scheduler and the event decoder. `check_golem_layout.py`
+checks that the first part fits in 8K and the overlay lies between the track
+states and the stack; `test_golem_set.py` runs the loader. With `channel`
+added, the first part takes 5851 bytes of 8192 and the overlay 2542; with
+the DX7 (`engine dx7`, `cartridge`), 5955; with the drums, 6006.
+
 The scheduler accumulates microseconds with an exact remainder and watches
 NextRegs `$1E/$1F`, the read-only raster counter. It reads NextReg `$05` at
 the start and selects 50 or 60 Hz without depending on the interrupt handler

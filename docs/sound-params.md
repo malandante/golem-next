@@ -35,7 +35,8 @@ unless stated, the same in golem-1.3 and in `golemd`.
 call and do not wait. The UART runs at 31250 baud, 8N1, about 3125 bytes/s
 each way. The driver does not interpret the bytes: the protocol is the
 client's business. Its resident part takes 510 of the 512 possible bytes
-(measured on 2026-10-15), and the `.GOLEM` command 8020 of 8192.
+(measured on 2026-10-15). The `.GOLEM` command took 8020 of 8192 then; it now
+loads part of itself into its work bank (architecture.md).
 
 `STATUS` (driver function 3) is the UART's state. It must not be confused
 with `GET_STATUS`, the Golem command (1.3).
@@ -72,10 +73,12 @@ Replies: `ACCEPTED` (`40`), `READY` (`41`), `ERROR` (`42`), `STATUS`
 parameter, `05` not available, `06` operation failed.
 
 `SET_PARAM` parameters: `00` volume (0–100), `01` fx, `02` channels, `03`
-thru, `04` keys, `05` OPL3 bank (0–127), `06` loud.
+thru, `04` keys, `05` OPL3 bank (0–127), `06` loud, `07` patch of the active
+engine (DX7 program 0–127, drum kit, otherwise MiniSynth patch 0–47) and `08` DX7
+cartridge (0–127), both firmware golem-1.5.0.
 
 `STATUS` carries seven bytes: capabilities (14 bits, bits 0–6 used), engines
-available (bit 0 MT-32, 1 FluidSynth, 2 OPL3), active engine, ROM set and
+available (bit 0 MT-32, 1 FluidSynth, 2 OPL3, 3 MiniSynth, 4 DX7, 5 drums), active engine, ROM set and
 SoundFont index (14 bits).
 
 ### 1.4 Routing
@@ -866,7 +869,10 @@ MT-32, `02` FluidSynth (in 9) and `03` OPL3.
 | `04` | keys | 0/1 | yes; `SET_PARAM 04` |
 | `05` | OPL3 bank | 0–127 | yes; `SET_PARAM 05` |
 | `06` | loud | 0/1 | yes; `SET_PARAM 06` |
-| `07`–`1F` | reserved for future `SET_PARAM`s, with the same number | | |
+| `07` | patch of the active engine: DX7 program, drum kit, otherwise MiniSynth patch | 0–127 / 0–31 / 0–47 | yes; `SET_PARAM 07` (firmware golem-1.5.0) |
+| `08` | DX7 cartridge | 0–127 | yes; `SET_PARAM 08` (firmware golem-1.5.0) |
+| `09`–`0F` | reserved for future `SET_PARAM`s, with the same number | | |
+| `10`–`1F` | engine of MIDI channel 1–16 (the mixer) | as `SET_SYNTH`, `0F` active engine | yes; `SET_PARAM 10`–`1F` (firmware golem-1.5.0) |
 | `20` | active engine | as `SET_SYNTH` | no: `SET_SYNTH` |
 | `21` | MT-32 ROM set | as `SET_ROM` | no: `SET_ROM` |
 | `22`–`23` | SoundFont | 14 bits | no: `SET_SOUNDFONT` |

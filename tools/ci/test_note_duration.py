@@ -42,6 +42,8 @@ with tempfile.TemporaryDirectory() as t:
 def run(TLINE, LINES, TIMING=0, FSYS=28e6):
     mem = [0] * 65536
     mem[ORG:ORG + len(img)] = list(img)
+    # the overlay: what .GOLEM reads from its own file into the work bank
+    mem[sym["overlay_start"]:sym["overlay_start"] + len(img) - 0x2000] = list(img[0x2000:])
     mem[0x0008] = 0xC9  # rst $08 lands here; handled in Python before executing
     for k, v in (("note_channel", 1), ("note_value", 60), ("note_velocity", 100), ("note_seconds", SECONDS)):
         mem[sym[k]] = v

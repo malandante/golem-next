@@ -22,6 +22,8 @@ sys.path.insert(0, args.skoolkit)
 sys.path.insert(0, str(args.repo / "tools" / "host"))
 from skoolkit.simulator import Simulator
 from skoolkit import simutils as su
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import z80n  # noqa: E402
 import gseq
 
 with tempfile.TemporaryDirectory() as t:
@@ -75,7 +77,7 @@ class Machine:
         self.mem[23296] = -(-len(GSQ) // 8192)
         self.select = 0
         self.writes, self.printed = [], []
-        self.sim = Simulator(self.mem)
+        self.sim = z80n.enable(Simulator(self.mem))
         self.sim.set_tracer(self)
 
     def ms(self):

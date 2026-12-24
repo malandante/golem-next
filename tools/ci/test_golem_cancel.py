@@ -67,6 +67,8 @@ def cleanup_sweep(space, cancelled, busy_every):
     """all_notes_off with a driver that is full on every busy_every-th WRITE."""
     mem = [0] * 65536
     mem[ORG:ORG + len(img)] = list(img)
+    # the overlay: what .GOLEM reads from its own file into the work bank
+    mem[sym["overlay_start"]:sym["overlay_start"] + len(img) - 0x2000] = list(img[0x2000:])
     mem[0x0008] = 0xC9
     mem[sym["cancelled"]] = cancelled
     mem[sym["scheduler_active"]] = 0
@@ -124,7 +126,8 @@ def sense(ticks, sysex_open=0, start=0):
     """sense_tick (Active Sensing, one call per ms of playback) called `ticks`
     times; returns the bytes written and sense_ms after."""
     mem = [0] * 65536
-    mem[ORG:ORG + len(img)] = list(img)
+    mem[ORG:ORG + 0x2000] = list(img[:0x2000])
+    mem[sym["overlay_start"]:sym["overlay_start"] + len(img) - 0x2000] = list(img[0x2000:])
     mem[0x0008] = 0xC9
     mem[sym["scheduler_active"]] = 1
     mem[sym["sysex_open"]] = sysex_open

@@ -13,6 +13,7 @@ There are three levels; pick the one that fits:
 | 2. GSEQ library | `GSEQ*.BIN` bank + `gseq.bas` (ZX Basic), or `gseq.s` (assembler) | Games: music that plays while the game runs, with loops, pause, song changes and sound effects. |
 | 3. The driver directly | `M_DRVAPI` calls to `GOLEM.DRV` | Your own MIDI: real-time notes, your own sequencer, SysEx. |
 | 4. MIDI input | `midiin.bas` (ZX Basic) or `midiin.s` (assembler) | Reading a keyboard: on the Golem's USB, or a DIN keyboard on a joystick port. |
+| Without the driver | NextRegs and UART ports (section 4) | Programs that already drive a UART themselves. |
 
 All of them are MIT licensed: you can ship them inside closed or commercial
 programs if you keep the copyright notice (`LICENSE`).
@@ -81,8 +82,9 @@ of five answers:
 | `GD_BUSY` | 4 | Another program holds GOLEM.DRV | AY |
 
 With `GD_GOLEM`, the seven status bytes say which engines the Golem has
-(`GD_ST_ENGINES`: bit 0 MT-32, bit 1 FluidSynth, bit 2 OPL3), which one is
-active (`GD_ST_ENGINE`: 0 MT-32, 1 FluidSynth, 2 OPL3), the MT-32 ROM set
+(`GD_ST_ENGINES`: bit 0 MT-32, bit 1 FluidSynth, bit 2 OPL3, bit 3 MiniSynth,
+bit 4 DX7, bit 5 drums), which one is active (`GD_ST_ENGINE`: 0 MT-32,
+1 FluidSynth, 2 OPL3, 3 MiniSynth, 4 DX7, 5 drums), the MT-32 ROM set
 (`GD_ST_ROM`) and the SoundFont (`GD_ST_SOUNDFONT`, two 7-bit bytes). They
 are all 127 when the Golem did not tell.
 
@@ -659,7 +661,138 @@ prints every message in hexadecimal until SPACE is pressed. The `.midimon`
 dot command does the same from assembler (`src/dot/midimon.s`, which includes
 `midiin.s`), ready to use.
 
-## 4. Memory map summary
+## 4. Without the driver: the hardware by hand
+
+Use the driver if you can: one `ACQUIRE` does all of this, picks the right
+speed for every video mode and puts things back on `RELEASE`. Programs that
+already drive a UART themselves (a MIDI program with its own joystick-port
+code, say) can talk to the Golem directly instead. Five settings must be
+right, and missing any one gives silence with no error.
+
+| Where | What it does | For the Golem |
+| --- | --- | --- |
+| NextReg `$A0` | Which peripherals reach the Pi header pins | Bits 5 and 4 set (`OR $30`): the Pi UART on GPIO 14/15, the Next transmitting to the Pi. **Without it the bytes never leave the Next.** |
+| NextReg `$0B` | Joystick port I/O mode | `0`. Otherwise the Pi UART goes to a joystick port instead of the header. |
+| NextReg `$A2` | I²S input from the Pi | `$D2`, or the Golem plays and you don't hear it. |
+| Port `$153B` | Which UART ports `$133B`–`$163B` talk to | Bit 6 set: the Pi UART (clear: the ESP's). |
+| Port `$143B` (write) | Baud prescaler of the selected UART | The value for 31250 baud in the current video timing (below). |
+
+The prescaler is the system clock divided by 31250, and the clock depends on
+the video timing, NextReg `$11` bits 2–0. With a fixed value, some modes are
+a few percent off and the Golem reads garbage:
+
+| `$11` & 7 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Prescaler | 896 | 914 | 943 | 960 | 992 | 1024 | 1056 | 864 |
+
+### 4.1 Setting up (assembler)
+
+```asm
+        ld bc,$243B             ; NextReg $A0 |= $30: read, modify, write
+        ld a,$A0
+        out (c),a
+        inc b                   ; $253B
+        in a,(c)
+        or $30
+        out (c),a
+        nextreg $0B,0           ; no joystick routing
+        nextreg $A2,$D2         ; the Golem's sound into the Next
+
+        dec b                   ; $243B: video timing
+        ld a,$11
+        out (c),a
+        inc b
+        in a,(c)
+        and 7
+        add a,a
+        ld e,a
+        ld d,0
+        ld hl,baud_31250
+        add hl,de
+        ld e,(hl)
+        inc hl
+        ld d,(hl)               ; DE = prescaler
+
+        ld bc,$153B
+        ld a,$50                ; bit 6: Pi UART; bit 4: write prescaler bits 16-14 (0)
+        out (c),a
+        ld bc,$143B
+        ld a,e
+        and $7F
+        out (c),a               ; prescaler bits 6-0
+        ld a,d
+        rl e
+        rla
+        or $80
+        out (c),a               ; prescaler bits 13-7, bit 7 set
+        ld bc,$163B
+        ld a,$98                ; reset the FIFOs, 8N1
+        out (c),a
+        ld a,$18
+        out (c),a
+        ret
+
+baud_31250:
+        dw 896,914,943,960,992,1024,1056,864
+```
+
+### 4.2 Sending and receiving
+
+```asm
+; A = byte to send
+send_byte:
+        ld bc,$153B
+        ld e,a
+        ld a,$40                ; Pi UART again: someone may have chosen the ESP
+        out (c),a               ; (bit 4 clear: the prescaler is not touched)
+        ld bc,$133B
+.wait:  in a,(c)                ; status: bit 1 = TX FIFO full
+        and 2
+        jr nz,.wait
+        out (c),e
+        ret
+
+; Carry set and A = byte if one has arrived
+receive_byte:
+        ld bc,$133B
+        in a,(c)                ; status: bit 0 = RX data available
+        rra
+        ret nc
+        ld bc,$143B
+        in a,(c)
+        scf
+        ret
+```
+
+The Golem answers control requests (section 3.3) and, with
+`.golem set keys on`, forwards what is played on its USB keyboard, over the
+same UART.
+
+### 4.3 A quick test from NextBASIC
+
+Sends middle C on channel 1 for a second (channel 2, 145 and 129 instead of
+144 and 128, with the MT-32 engine):
+
+```
+10 REG 160,%REG 160|48: REG 11,0: REG 162,210
+20 LET t=%REG 17&7: RESTORE 100: FOR i=0 TO t: READ p: NEXT i
+30 OUT 5435,80: OUT 5179,p-INT (p/128)*128: OUT 5179,INT (p/128)+128
+40 OUT 5691,152: OUT 5691,24
+50 OUT 4923,144: OUT 4923,60: OUT 4923,100
+60 PAUSE 50: OUT 4923,128: OUT 4923,60: OUT 4923,0
+100 DATA 896,914,943,960,992,1024,1056,864
+```
+
+The ports in decimal: `$133B` = 4923, `$143B` = 5179, `$153B` = 5435,
+`$163B` = 5691. A note this short needs no waiting for the FIFO.
+
+### 4.4 Leave things as you found them
+
+Other programs may use the ESP UART, `$A0` or a joystick port. On exit, put
+back the values you read: the driver restores `$A0`, the UART selection and
+the frame, and leaves `$A2` at `$D2` so a keyboard on the Pi keeps sounding.
+
+## 5. Memory map summary
 
 | What | Where | Note |
 | --- | --- | --- |
@@ -669,7 +802,7 @@ dot command does the same from assembler (`src/dot/midimon.s`, which includes
 | Output buffer, key table | Inside the library bank (bank version) or yours (`gseq.s`) | Key table: 2048 bytes, optional |
 | Messages for the driver | `$4000`–`$FFFF` | Not in the library slot or the data window |
 
-## 5. Common problems
+## 6. Common problems
 
 | Symptom | Cause |
 | --- | --- |
@@ -680,4 +813,5 @@ dot command does the same from assembler (`src/dot/midimon.s`, which includes
 | Music stops or slows during long SysEx | Budget too low or `GsPump` called too rarely: use budget 4, or call more often. |
 | Pause leaves a note hanging on a real MT-32 | Not with GSEQ (it lowers the volume); check that your own code does not pause by sending only CC120. |
 | A crash right after a library call | The stack, the interrupt routine or a buffer is in the library slot or the data window. |
+| Your own UART code reaches nothing, but `.golem note` plays | NextReg `$A0` bits 5–4 are clear: the driver restores `$A0` on `RELEASE`, so set it yourself (section 4). The baud and `$A2` do survive the driver, which hides the problem. |
 | Notes from a previous run sound when the next song starts | The Next was reset or switched off mid-song. With firmware golem-1.4.0 and GSEQ (or your own `FE`, section 3.3) the Golem silences them 330 ms after the reset; with older firmware, `GsStart` cleans the synth. |
