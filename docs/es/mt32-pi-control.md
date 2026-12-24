@@ -27,7 +27,7 @@ Todos los campos interiores son datos SysEx de siete bits. `01` es la versión,
 | Comando | Valor | Payload de petición |
 | --- | ---: | --- |
 | `GET_STATUS` | `00` | ninguno |
-| `SET_SYNTH` | `01` | `00` Munt, `01` FluidSynth, `02` OPL3 (firmware golem-1.2.0) |
+| `SET_SYNTH` | `01` | `00` Munt, `01` FluidSynth, `02` OPL3 (firmware golem-1.2.0), `03` MiniSynth, `04` DX7, `05` caja de ritmos (firmware golem-1.5.0) |
 | `SET_ROM` | `02` | `00` old, `01` new, `02` CM-32L |
 | `SET_SOUNDFONT` | `03` | índice de 14 bits: bajo 7, alto 7 |
 | `SET_USB_OUT` | `04` | `00` off, `01` on, `02` bridge, `7F` sólo consulta |
@@ -46,7 +46,7 @@ desconocido, `04` parámetro inválido, `05` recurso no disponible y `06` fallo
 de operación.
 
 El payload de `STATUS` contiene capacidades low/high, disponibilidad de Munt,
-FluidSynth y OPL3 (bits 0, 1 y 2), motor activo, ROM activa e índice SoundFont low/high. El valor
+FluidSynth, OPL3, MiniSynth, DX7 y caja de ritmos (bits 0-5), motor activo, ROM activa e índice SoundFont low/high. El valor
 `7F` o `3FFF` representa estado no disponible cuando corresponda.
 
 `SET_USB_OUT` (firmware golem-1.1.0, capacidad bit 4, #85) decide si el MIDI
@@ -61,14 +61,22 @@ vigente. Con valor `7F` no cambia nada y el cliente acepta cualquier valor.
 
 | Parámetro | Valor | Rango | Qué cambia |
 | --- | ---: | --- | --- |
-| volume | `00` | 0–100 | volumen general de los dos motores (como botones y rueda) |
+| volume | `00` | 0–100 | volumen general de todos los motores (como botones y rueda) |
 | fx | `01` | 0/1 | reverberación y chorus de FluidSynth en todos los canales |
 | channels | `02` | 0/1 | canales del MT-32: estándar 2–10 o alternativos 1–8 y 10 |
 | thru | `03` | 0/1 | la entrada USB-MIDI también hacia los dispositivos USB |
 | keys | `04` | 0/1 | la entrada USB-MIDI también hacia el Next por el UART |
 | bank | `05` | 0–127 | banco del motor OPL3: 0–78 incluidos, 79 en adelante los `.wopl` de `SD:opl3/` (firmware golem-1.2.0) |
 | loud | `06` | 0/1 | sube el sintetizador con un limitador (firmware golem-1.2.0) |
+| patch | `07` | 0–127 | el del motor activo: con DX7, el programa de los 16 canales (voz 0–31 del cartucho y las tres siguientes); con la caja de ritmos, el kit de los 16 canales (0 el propio del Golem, 1–31 las carpetas de `SD:drums/`); si no, el patch de MiniSynth 0–47, `SD:minisynth/patchN.txt` (firmware golem-1.5.0) |
+| cartridge | `08` | 0–127 | cartucho DX7 de los 16 canales, los `.syx` de `SD:dx7/` por orden de nombre; `05` si no hay ninguno (firmware golem-1.5.0) |
 | audio | `09` | `00`, `01`, `02`, `04`, `05` | la ruta del sonido: bits 0–1 `output_device`, 0 PWM (su minijack), 1 su HDMI, 2 I²S (de vuelta al Next); bit 2, el sonido del Next mezclado (`next_input`; no con I²S: `06` recibe `04`). Una ruta nueva se guarda en `golem-audio.cfg` y la Pi se reinicia unos 250 ms después de `READY` (firmware golem-1.5.0) |
+| cpu | `0A` | solo lectura | el reloj de la CPU ahora, en pasos de 25 MHz (`18` = 600 MHz, `3C` = 1500 MHz) (firmware golem-1.5.0) |
+| load | `0B` | solo lectura | porcentaje del tiempo que la Pi dedica a hacer el sonido, en los últimos 20 ms de sonido |
+| peak | `0C` | solo lectura | el `load` más alto desde la última consulta de `0C`, que lo pone a cero |
+| temperature | `0D` | solo lectura | la temperatura del SoC en grados |
+| gaps | `0E` | solo lectura | las veces que el sonido se quedó sin datos (salió silencio) desde la última consulta de `0E`, que lo pone a cero |
+| canal *n* | `10`–`1F` | `00`–`05`, `0F` | el mezclador: motor del canal MIDI *n* (1–16), como `SET_SYNTH`, o `0F` el motor activo; `05` si ese motor falta (firmware golem-1.5.0) |
 
 Con `keys` el firmware manda al Next, por el mismo UART que las respuestas
 Golem, los mensajes de canal, los de sistema común y los SysEx que llegan por
