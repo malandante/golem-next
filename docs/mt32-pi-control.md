@@ -64,7 +64,7 @@ any value.
 
 | Parameter | Value | Range | What it changes |
 | --- | ---: | --- | --- |
-| volume | `00` | 0–100 | master volume of both engines (as the buttons and the knob) |
+| volume | `00` | 0–100 | master volume of all the engines (as the buttons and the knob) |
 | fx | `01` | 0/1 | FluidSynth reverb and chorus on every channel |
 | channels | `02` | 0/1 | MT-32 channels: standard 2–10 or alternate 1–8 and 10 |
 | thru | `03` | 0/1 | the USB MIDI input also to the USB devices |
@@ -74,6 +74,11 @@ any value.
 | patch | `07` | 0–127 | the active engine's: with DX7, the program of all 16 channels (voice 0–31 of the cartridge and the three after it); with the drums, the kit of all 16 channels (0 the Golem's own, 1–31 the folders of `SD:drums/`); otherwise the MiniSynth patch 0–47, `SD:minisynth/patchN.txt` (firmware golem-1.5.0) |
 | cartridge | `08` | 0–127 | DX7 cartridge of all 16 channels, the `.syx` files of `SD:dx7/` in name order; `05` with none on the card (firmware golem-1.5.0) |
 | audio | `09` | `00`, `01`, `02`, `04`, `05` | the audio route: bits 0–1 `output_device`, 0 PWM (the Pi's jack), 1 the Pi's HDMI, 2 I²S (back to the Next); bit 2 the Next's own sound mixed in (`next_input`; not with I²S, `06` gets `04`). A new route is saved to `golem-audio.cfg` and the Pi restarts about 250 ms after `READY` (firmware golem-1.5.0) |
+| cpu | `0A` | read-only | the CPU clock now, in 25 MHz steps (`18` = 600 MHz, `3C` = 1500 MHz) (firmware golem-1.5.0) |
+| load | `0B` | read-only | percent of the time the Pi spends making the sound, over the last 20 ms of sound |
+| peak | `0C` | read-only | the highest `load` since the last query of `0C`, which starts it again |
+| temperature | `0D` | read-only | the SoC temperature in degrees C |
+| gaps | `0E` | read-only | times the sound ran dry (silence went out) since the last query of `0E`, which starts it again |
 | channel *n* | `10`–`1F` | `00`–`05`, `0F` | the mixer: engine of MIDI channel *n* (1–16), as `SET_SYNTH`, or `0F` the active engine; `05` if that engine is missing (firmware golem-1.5.0) |
 
 With `keys` the firmware sends to the Next, through the same UART as the
